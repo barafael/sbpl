@@ -199,7 +199,12 @@ pub fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
     }
 }
 
-/// Decode the body of a plain SBPL string. Unknown escapes keep the escaped
+/// Decode the body of a plain SBPL string.
+///
+/// Recognised escapes are `\\`, `\"`, `\n`, `\t`, `\r`, `\0` and `\xNN[;]`
+/// (exactly two hex digits, optional `;` terminator), which is the form
+/// [`quote`] emits for other control characters. A `\x` without two hex
+/// digits decodes as a literal `x`. Unknown escapes keep the escaped
 /// character; SBPL inherits Scheme's permissive behaviour here.
 pub fn decode_plain_body(body: &str) -> String {
     decode_with(body, EscapeMode::Plain)
@@ -234,6 +239,15 @@ fn decode_with(body: &str, mode: EscapeMode) -> String {
                     't' => out.push('\t'),
                     'r' => out.push('\r'),
                     '0' => out.push('\0'),
+                    'x' => match hex_escape(chars.as_str()) {
+                        Some((ch, consumed)) => {
+                            out.push(ch);
+                            chars = chars.as_str()[consumed..].chars();
+                        }
+                        // Fewer than two hex digits: keep `x` and let the
+                        // following characters decode as plain text.
+                        None => out.push('x'),
+                    },
                     c => out.push(c),
                 },
                 EscapeMode::Regex => {
@@ -247,12 +261,27 @@ fn decode_with(body: &str, mode: EscapeMode) -> String {
     out
 }
 
+/// Parse the `NN[;]` tail of a `\xNN` escape: exactly two hex digits and an
+/// optional `;`. Returns the character and the number of bytes consumed.
+fn hex_escape(rest: &str) -> Option<(char, usize)> {
+    let digits = rest.get(..2)?;
+    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = u32::from_str_radix(digits, 16).ok()?;
+    let ch = char::from_u32(value)?;
+    let consumed = if rest[2..].starts_with(';') { 3 } else { 2 };
+    Some((ch, consumed))
+}
+
 /// Canonical SBPL quoting.
 ///
 /// This is the primitive the emitter crates need. It escapes the characters
 /// that change tokenization (`\` and `"`) and the common control characters.
-/// Other control characters are emitted as `\xNN`; use [`try_quote`] when the
-/// input must be rejected instead.
+/// Other control characters are emitted as `\xNN;` (two lowercase hex digits
+/// and a `;` terminator, so a following `;` stays unambiguous), which
+/// [`decode_plain_body`] reads back; use [`try_quote`]
+/// when the input must be rejected instead.
 pub fn quote(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
@@ -265,7 +294,7 @@ pub fn quote(text: &str) -> String {
             '\t' => out.push_str("\\t"),
             '\0' => out.push_str("\\0"),
             c if (c as u32) < 0x20 || (c as u32) == 0x7f => {
-                let _ = write!(out, "\\x{:02x}", c as u32);
+                let _ = write!(out, "\\x{:02x};", c as u32);
             }
             c => out.push(c),
         }

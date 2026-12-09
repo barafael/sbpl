@@ -206,3 +206,40 @@ fn nested_dynamics_in_fixture_profile_have_no_duplicates() {
     keys.dedup();
     assert_eq!(keys.len(), total);
 }
+
+fn quoted_body(text: &str) -> String {
+    let quoted = quote(text);
+    quoted[1..quoted.len() - 1].to_string()
+}
+
+#[test]
+fn control_characters_roundtrip_through_hex_escapes() {
+    for code in (0x00..=0x1f).chain([0x7f]) {
+        let ch = char::from_u32(code).unwrap();
+        for sample in [
+            format!("{ch}"),
+            format!("a{ch}b"),
+            format!("{ch};"),
+            format!("{ch}41"),
+        ] {
+            assert_eq!(
+                decode_plain_body(&quoted_body(&sample)),
+                sample,
+                "code {code:#04x}, sample {sample:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn hex_escapes_decode_with_optional_terminator() {
+    assert_eq!(decode_plain_body("\\x41"), "A");
+    assert_eq!(decode_plain_body("\\x41;"), "A");
+    assert_eq!(decode_plain_body("\\x41;;"), "A;");
+    assert_eq!(decode_plain_body("\\x7f"), "\u{7f}");
+    assert_eq!(decode_plain_body("\\x4"), "x4");
+    assert_eq!(decode_plain_body("\\x"), "x");
+    assert_eq!(decode_plain_body("\\xg1"), "xg1");
+    assert_eq!(decode_plain_body("\\x4é"), "x4é");
+    assert_eq!(decode_regex_body("\\x41"), "\\x41");
+}

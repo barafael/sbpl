@@ -1,0 +1,5 @@
+(version 1)
+(deny default)
+(allow file-read* (subpath "/usr/lib"))
+(allow file-read* (subpath "/System/Library/Frameworks"))
+(deny file-write* (subpath "/etc"))

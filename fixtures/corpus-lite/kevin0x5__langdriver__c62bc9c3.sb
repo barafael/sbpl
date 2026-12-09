@@ -1,0 +1,5 @@
+(deny default)
+(deny file-read* (subpath "/path/to/home"))
+(allow file-read* (subpath "/usr/lib") (subpath "/bin") (subpath "/usr/bin"))
+(allow file-read* (subpath "/path/you/authorized"))
+(allow network*)

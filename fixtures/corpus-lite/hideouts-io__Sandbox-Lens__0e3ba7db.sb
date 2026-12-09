@@ -1,0 +1,5 @@
+(deny default)
+        (import "system.sb")
+        (allow file-read*)
+        (allow network*)
+        (allow process-exec (with no-sandbox))

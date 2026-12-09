@@ -1,0 +1,110 @@
+// Reference grammar for Apple Sandbox Profile Language, as accepted by the
+// `sbpl` crate's syntax layer.
+//
+// This file is documentation, not a build input: `sbpl` uses a hand-written
+// lexer and recursive-descent parser so that every input round-trips exactly.
+// A PEG grammar cannot express "consume every byte exactly once" or the
+// error-recovery nodes that the lossless CST needs, but this grammar is still
+// useful for reviewers and for comparing against other implementations.
+//
+// Known deviations from real profiles, all deliberate:
+//   * `#"…"` regex literals are lexed as single tokens; their contents are not
+//     validated as a regular expression.
+//   * `[...]` brackets are balanced but opaque; `[UNSUPPORTED]` is not special
+//     to the parser, only to the linter.
+//   * Preprocessor lines, Jinja `{% … %}` and `{{ … }}` placeholders are
+//     single directive tokens and may appear between any two forms.
+//   * `(param …)`, `(string-append …)`, `(import …)`, `define`, `lambda`,
+//     `let` and friends are parsed as ordinary lists. The operation layer
+//     records them as dynamic; nothing here evaluates Scheme.
+
+WHITESPACE = _{ " " | "\t" | "\r" | "\n" | "\x0B" | "\x0C" }
+
+line_comment  = _{ ";" ~ (!"\n" ~ ANY)* }
+block_comment = _{ "#|" ~ (!"|#" ~ ANY)* ~ ("|#" | EOI) }
+
+// A plain string. Escapes are opaque to the lexer: a backslash consumes the
+// following byte so that `\"` does not terminate the string.
+string = { "\"" ~ ( "\\" ~ ANY | !"\"" ~ ANY )* ~ "\"" }
+
+// A regex literal. Semantically different from a string, syntactically similar.
+regex = { "#\"" ~ ( "\\" ~ ANY | !"\"" ~ ANY )* ~ "\"" }
+
+// A preprocessor line: only recognised at the start of a line.
+pp_word  = @{ "if" | "ifdef" | "ifndef" | "else" | "elif" | "endif"
+            | "include" | "define" | "undef" | "pragma" | "error"
+            | "warning" | "line" }
+pp_directive = { "#" ~ pp_word ~ (!"\n" ~ ANY)* }
+
+// Template placeholders used by WebKit-style `.sb.in` sources and by tools
+// that preprocess profiles before handing them to libsandbox.
+jinja_directive       = { "{%" ~ (!"%}" ~ ANY)* ~ "%}" }
+mustache_placeholder  = { "{{" ~ (!"}}" ~ ANY)* ~ "}}" }
+
+directive = { pp_directive | jinja_directive | mustache_placeholder }
+
+// Atoms are everything else that is not whitespace, a delimiter or a literal.
+// This includes operation names (`file-read*`), filter names (`subpath`),
+// numbers, `#t`, `#f`, and character literals such as `#\(`.
+atom = @{ (!(WHITESPACE | "(" | ")" | "[" | "]" | "\"" | ";" | "'" | "`" | ",") ~ ANY)+ }
+
+// Quote forms. The CST keeps the marker and the quoted datum.
+quote           = { "'" ~ datum }
+quasiquote      = { "`" ~ datum }
+unquote         = { "," ~ datum }
+unquote_splicing = { ",@" ~ datum }
+
+// `#;` discards the following datum. The parser keeps both the marker and the
+// datum so the source can be reprinted exactly.
+datum_comment = { "#;" ~ datum }
+
+// Parenthesised and bracketed lists share a representation. Brackets occur in
+// extracted profiles, e.g. `(require-not (fsctl-command-regex [UNSUPPORTED]…))`.
+paren_list   = { "(" ~ datum* ~ ")" }
+bracket_list = { "[" ~ datum* ~ "]" }
+
+datum = {
+    paren_list
+  | bracket_list
+  | quote
+  | quasiquote
+  | unquote_splicing
+  | unquote
+  | datum_comment
+  | string
+  | regex
+  | directive
+  | atom
+}
+
+// A complete source file is a sequence of datums. Real profiles use a subset:
+// `(version N)`, `(allow …)`, `(deny …)`, `(delegate …)`, `(import …)`,
+// `(define …)` and comments.
+profile = { SOI ~ datum* ~ EOI }
+
+// --------------------------------------------------------------------------
+// Operation forms understood by the typed operations layer. Everything else
+// is preserved but treated as dynamic.
+//
+// These rules are intentionally permissive. The operation layer reports
+// malformed rules as diagnostics instead of rejecting them.
+
+version_form = { "(" ~ "version" ~ atom ~ ")" }
+
+rule = {
+    "(" ~ ("allow" | "deny" | "delegate")
+        ~ ( modifier | operation | filter | atom )*
+    ~ ")"
+}
+
+// `(with message "…")` may appear before operations, after them, or both.
+// That is why modifiers are not position-constrained here.
+modifier = { "(" ~ "with" ~ atom ~ datum* ~ ")" }
+
+// Operation names are not validated against a schema; `file-read*`,
+// `mach-lookup`, `process-exec*` and unknown names all parse.
+operation = atom
+
+// A filter is a list whose head is an atom: `(subpath "/tmp")`,
+// `(require-all …)`, `(regex #"…")`, `(param "HOME")`, `(string-append …)`.
+filter = { "(" ~ atom ~ datum* ~ ")" }

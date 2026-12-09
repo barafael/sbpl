@@ -1,0 +1,7 @@
+(deny	default)
+        (allow
+          file-read*
+          (require-all
+            (subpath "/tmp/例")
+            (regex #".*\.txt$")))
+        (allow unknown-operation (literal "/tmp/value"))

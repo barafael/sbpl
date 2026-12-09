@@ -1,0 +1,11 @@
+; line comment at the top
+(version 1) ; trailing comment
+#| block
+   comment |#
+(deny default)
+
+; a comment between forms
+(allow file-read*
+  (literal "/tmp/a") ; trailing after a filter
+  ;; another one
+  (subpath "/tmp/b"))

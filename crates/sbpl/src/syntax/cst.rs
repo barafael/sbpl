@@ -1,0 +1,219 @@
+//! Lossless concrete syntax tree.
+//!
+//! The tree deliberately omits whitespace and comments; the token stream retains
+//! them, and every node carries a byte span into the original source. Printing
+//! the tree therefore means printing the source, while analysis can work on
+//! structure alone.
+
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use super::lexer::{Token, TokenKind};
+use super::span::Span;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Delimiter {
+    Paren,
+    Bracket,
+}
+
+impl Delimiter {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Delimiter::Paren => "paren",
+            Delimiter::Bracket => "bracket",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StringKind {
+    Plain,
+    Regex,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum QuoteKind {
+    Quote,
+    QuasiQuote,
+    Unquote,
+    UnquoteSplicing,
+}
+
+impl QuoteKind {
+    pub const fn marker(self) -> &'static str {
+        match self {
+            QuoteKind::Quote => "'",
+            QuoteKind::QuasiQuote => "`",
+            QuoteKind::Unquote => ",",
+            QuoteKind::UnquoteSplicing => ",@",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum NodeKind {
+    Root,
+    List(Delimiter),
+    Atom,
+    Str(StringKind),
+    Quote(QuoteKind),
+    DatumComment,
+    Directive,
+    Error,
+}
+
+impl NodeKind {
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            NodeKind::Root => "root",
+            NodeKind::List(Delimiter::Paren) => "list",
+            NodeKind::List(Delimiter::Bracket) => "bracket-list",
+            NodeKind::Atom => "atom",
+            NodeKind::Str(StringKind::Plain) => "string",
+            NodeKind::Str(StringKind::Regex) => "regex",
+            NodeKind::Quote(_) => "quote",
+            NodeKind::DatumComment => "datum-comment",
+            NodeKind::Directive => "directive",
+            NodeKind::Error => "error",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SyntaxNode {
+    pub kind: NodeKind,
+    pub span: Span,
+    pub children: Vec<SyntaxNode>,
+}
+
+impl SyntaxNode {
+    pub fn new(kind: NodeKind, span: Span) -> Self {
+        Self {
+            kind,
+            span,
+            children: Vec::new(),
+        }
+    }
+
+    pub fn text<'a>(&self, source: &'a str) -> &'a str {
+        self.span.text(source)
+    }
+
+    pub fn is_list(&self) -> bool {
+        matches!(self.kind, NodeKind::List(_))
+    }
+
+    pub fn is_atom(&self) -> bool {
+        matches!(self.kind, NodeKind::Atom)
+    }
+
+    /// First child, when the node is a non-empty list.
+    pub fn head(&self) -> Option<&SyntaxNode> {
+        self.children.first()
+    }
+
+    /// First child as an atom's text.
+    pub fn head_atom<'a>(&self, source: &'a str) -> Option<&'a str> {
+        self.head().filter(|n| n.is_atom()).map(|n| n.text(source))
+    }
+
+    /// Depth of the subtree (1 for leaves).
+    pub fn depth(&self) -> usize {
+        1 + self
+            .children
+            .iter()
+            .map(SyntaxNode::depth)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Visit every node in document order.
+    pub fn walk<'a>(&'a self, f: &mut impl FnMut(&'a SyntaxNode)) {
+        f(self);
+        for child in &self.children {
+            child.walk(f);
+        }
+    }
+}
+
+/// A parsed document: original source, full token stream and a CST.
+#[derive(Clone, Debug)]
+pub struct SyntaxTree {
+    source: String,
+    tokens: Vec<Token>,
+    pub root: SyntaxNode,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+use super::span::Diagnostic;
+
+impl SyntaxTree {
+    pub fn new(
+        source: String,
+        tokens: Vec<Token>,
+        root: SyntaxNode,
+        diagnostics: Vec<Diagnostic>,
+    ) -> Self {
+        Self {
+            source,
+            tokens,
+            root,
+            diagnostics,
+        }
+    }
+
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// The lossless guarantee: exactly the bytes that were parsed.
+    pub fn print(&self) -> &str {
+        &self.source
+    }
+
+    pub fn into_source(self) -> String {
+        self.source
+    }
+
+    pub fn tokens(&self) -> &[Token] {
+        &self.tokens
+    }
+
+    /// Tokens whose span intersects `span`, excluding the token that merely
+    /// touches the start boundary.
+    pub fn tokens_in(&self, span: Span) -> impl Iterator<Item = &Token> {
+        self.tokens
+            .iter()
+            .filter(move |t| t.span.end > span.start && t.span.start < span.end)
+    }
+
+    /// Comments inside a span, in document order.
+    pub fn comments_in(&self, span: Span) -> impl Iterator<Item = &Token> {
+        self.tokens_in(span).filter(|t| t.kind.is_comment())
+    }
+
+    pub fn has_comments(&self, span: Span) -> bool {
+        self.comments_in(span).next().is_some()
+    }
+
+    /// Highest nesting depth in the tree.
+    pub fn depth(&self) -> usize {
+        self.root.depth()
+    }
+
+    pub fn errors(&self) -> impl Iterator<Item = &Diagnostic> {
+        self.diagnostics
+            .iter()
+            .filter(|d| d.severity == super::span::Severity::Error)
+    }
+
+    pub fn has_errors(&self) -> bool {
+        self.errors().next().is_some()
+    }
+}
+
+/// Token-level view used by `sbpl parse --tokens`.
+pub fn describe_token(kind: TokenKind) -> &'static str {
+    kind.as_str()
+}

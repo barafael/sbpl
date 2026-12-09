@@ -1,0 +1,4 @@
+(deny default)
+
+      (allow file-read-data
+        (subpath "/usr"))

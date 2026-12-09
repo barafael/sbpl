@@ -1,0 +1,8 @@
+(version 1)
+  (import "bsd.sb")
+  (deny default)
+  (deny file-read* (subpath "#{Dir.home}"))
+  (allow process-fork process-exec)
+  (allow file-read* (subpath "/usr/lib") (subpath "/System")
+                    (subpath "/bin") (subpath "/usr/bin") (subpath "/usr/local")
+                    (subpath "/Library/Developer") (subpath "/private/etc/ssl"))

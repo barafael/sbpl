@@ -1,0 +1,7 @@
+(deny default)
+
+      (allow file-read-data
+        (subpath "/usr"))
+
+      (allow mach-lookup
+        (global-name "com.apple.system.logger"))

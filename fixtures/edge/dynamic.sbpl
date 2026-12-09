@@ -1,0 +1,8 @@
+(version 1)
+(import "base.sb")
+(define home (param "HOME"))
+(define (read-path suffix)
+  (string-append home "/" suffix))
+(let ((cache (param "CACHE_DIR")))
+  (allow file-read* (subpath cache)))
+(lambda (path) (allow file-read* (literal path)))

@@ -1,0 +1,155 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use sbpl::syntax::{DiagnosticCode, NodeKind, TokenKind};
+
+fn edge_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/edge")
+}
+
+fn edge(name: &str) -> String {
+    fs::read_to_string(edge_dir().join(name)).unwrap_or_else(|err| panic!("{name}: {err}"))
+}
+
+#[test]
+fn every_edge_fixture_roundtrips_and_covers_every_byte() {
+    for entry in fs::read_dir(edge_dir()).unwrap() {
+        let path = entry.unwrap().path();
+        if !path.is_file() {
+            continue;
+        }
+        let source = fs::read_to_string(&path).unwrap();
+        let tree = sbpl::parse(&source);
+        assert_eq!(tree.print(), source, "print differs for {path:?}");
+
+        let mut cursor = 0;
+        for token in tree.tokens() {
+            assert_eq!(token.span.start, cursor, "token gap in {path:?}");
+            cursor = token.span.end;
+        }
+        assert_eq!(cursor, source.len(), "token stream too short in {path:?}");
+    }
+}
+
+#[test]
+fn lexes_hash_strings_as_regex_tokens() {
+    let source = "(allow file-read* (regex #\"^/a\\\\.b$\"))";
+    let tree = sbpl::parse(source);
+    let regex: Vec<_> = tree
+        .tokens()
+        .iter()
+        .filter(|t| t.kind == TokenKind::Regex)
+        .collect();
+    assert_eq!(regex.len(), 1);
+    assert_eq!(regex[0].text(source), "#\"^/a\\\\.b$\"");
+}
+
+#[test]
+fn lexes_directives_and_templates() {
+    let source =
+        "#include \"common.sb\"\n#define X 1\n#if X\n{% for d in dirs %}\n{{PATH}}\n#endif\n";
+    let tree = sbpl::parse(source);
+    let directives: Vec<&str> = tree
+        .tokens()
+        .iter()
+        .filter(|t| t.kind == TokenKind::Directive)
+        .map(|t| t.text(source))
+        .collect();
+    assert_eq!(directives.len(), 6, "{directives:?}");
+    assert!(directives.iter().any(|d| d.starts_with("#include")));
+    assert!(directives.iter().any(|d| d.starts_with("{%")));
+    assert!(directives.iter().any(|d| d.starts_with("{{")));
+}
+
+#[test]
+fn brackets_are_structural() {
+    let source =
+        "(allow system-fsctl (require-not (fsctl-command-regex [UNSUPPORTED](_IO \"\" 47))))";
+    let tree = sbpl::parse(source);
+    assert!(!tree.has_errors(), "{:?}", tree.diagnostics);
+    let brackets: Vec<_> = tree
+        .tokens()
+        .iter()
+        .filter(|t| t.kind == TokenKind::OpenBracket)
+        .collect();
+    assert_eq!(brackets.len(), 1);
+}
+
+#[test]
+fn quote_forms_and_datum_comments_are_preserved() {
+    let source = "'a `(b ,c ,@d) #;ignored #\\a #t";
+    let tree = sbpl::parse(source);
+    assert_eq!(tree.print(), source);
+    let kinds: Vec<NodeKind> = tree
+        .root
+        .children
+        .iter()
+        .map(|node| node.kind.clone())
+        .collect();
+    assert_eq!(kinds.len(), 5);
+    assert!(matches!(kinds[0], NodeKind::Quote(_)));
+    assert!(matches!(kinds[1], NodeKind::Quote(_)));
+    assert!(kinds.iter().any(|k| matches!(k, NodeKind::DatumComment)));
+    let quasiquote = tree.root.children[1].text(source);
+    assert!(quasiquote.contains(",c"));
+    assert!(quasiquote.contains(",@d"));
+    assert!(!tree.has_errors());
+}
+
+#[test]
+fn unclosed_input_is_diagnosed_not_fatal() {
+    let source = "(allow file-read* (literal \"/unclosed";
+    let tree = sbpl::parse(source);
+    assert!(tree.has_errors());
+    assert!(tree
+        .diagnostics
+        .iter()
+        .any(|d| d.code == DiagnosticCode::UnclosedList));
+    assert_eq!(tree.print(), source);
+}
+
+#[test]
+fn unterminated_string_becomes_error_token() {
+    let source = "(allow file-read* (literal \"/abc)";
+    let tree = sbpl::parse(source);
+    assert!(tree
+        .diagnostics
+        .iter()
+        .any(|d| d.code == DiagnosticCode::UnterminatedString));
+    assert!(tree.tokens().iter().any(|t| t.kind == TokenKind::Error));
+    assert_eq!(tree.print(), source);
+}
+
+#[test]
+fn empty_input_is_valid() {
+    let tree = sbpl::parse("");
+    assert!(tree.root.children.is_empty());
+    assert!(tree.diagnostics.is_empty());
+    assert_eq!(tree.print(), "");
+}
+
+#[test]
+fn crlf_is_preserved() {
+    let source = edge("crlf.sbpl");
+    let tree = sbpl::parse(&source);
+    assert_eq!(tree.print(), source);
+    assert!(source.contains("\r\n"));
+}
+
+#[test]
+fn deep_nesting_is_bounded() {
+    let mut source = String::new();
+    for _ in 0..400 {
+        source.push('(');
+    }
+    source.push('x');
+    for _ in 0..400 {
+        source.push(')');
+    }
+    let tree = sbpl::parse(&source);
+    assert!(tree
+        .diagnostics
+        .iter()
+        .any(|d| d.code == DiagnosticCode::DepthLimit));
+    assert_eq!(tree.print(), source);
+}

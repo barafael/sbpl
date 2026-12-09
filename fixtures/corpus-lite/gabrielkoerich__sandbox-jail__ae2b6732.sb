@@ -1,0 +1,1 @@
+(allow default)(deny file-write* (literal "/var/empty/sandbox-jail"))

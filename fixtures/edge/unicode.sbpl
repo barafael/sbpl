@@ -1,0 +1,4 @@
+; non-ASCII comment: Käse, 日本語, emoji 🧪
+(version 1)
+(deny default)
+(allow file-read* (literal "/tmp/日本語/данные"))

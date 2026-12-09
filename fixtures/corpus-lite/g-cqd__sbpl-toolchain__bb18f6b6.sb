@@ -1,0 +1,8 @@
+(version 1)
+
+      (import "system.sb")
+
+      (deny default)
+
+      (allow file-read-data
+        (subpath "/usr"))

@@ -1,0 +1,10 @@
+(version 1)
+(deny default)
+'quoted
+`(quasiquoted ,value ,@rest)
+#\a
+#\(
+#t
+#f
+#;ignored-datum
+(allow file-read* (literal "/kept"))

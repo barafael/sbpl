@@ -1,0 +1,4 @@
+(deny default)
+(allow file-read*)
+(allow process-exec)
+(allow sysctl-read)

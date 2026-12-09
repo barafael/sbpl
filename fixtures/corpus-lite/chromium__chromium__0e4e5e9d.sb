@@ -1,0 +1,2 @@
+(deny default)
+(allow file-read* (subpath (param "USER_HOME_DIR")))

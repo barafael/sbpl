@@ -1,0 +1,3 @@
+(deny default)
+(allow process*)
+(allow file-read-metadata)

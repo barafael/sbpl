@@ -1,0 +1,3 @@
+(version 1)
+      (deny default (with no-log))
+      (allow file-read* file-write* (literal (param "DIR")))

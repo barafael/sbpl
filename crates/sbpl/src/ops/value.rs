@@ -322,7 +322,9 @@ pub fn quote_regex(pattern: &str) -> String {
     out
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// A control character that [`try_quote`] refuses to escape.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
+#[error("control character U+{:04X} at byte {offset}", u32::from(*character))]
 pub struct QuoteError {
     pub offset: usize,
     pub character: char,

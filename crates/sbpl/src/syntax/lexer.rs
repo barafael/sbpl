@@ -9,11 +9,14 @@ use alloc::vec::Vec;
 
 use super::span::{Diagnostic, DiagnosticCode, Severity, Span};
 
+use strum::{Display, EnumString, IntoStaticStr};
+
 /// Token classes. The set is intentionally syntactic: nothing here knows what
 /// `file-read*` means.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, IntoStaticStr, Display, EnumString)]
+#[strum(serialize_all = "kebab-case")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
+#[cfg_attr(feature = "serde", serde(into = "&'static str"))]
 pub enum TokenKind {
     Whitespace,
     LineComment,
@@ -23,11 +26,13 @@ pub enum TokenKind {
     OpenBracket,
     CloseBracket,
     /// `"…"` string literal.
+    #[strum(serialize = "string")]
     Str,
     /// `#"…"` regex literal.
     Regex,
     Atom,
     Quote,
+    #[strum(serialize = "quasiquote")]
     QuasiQuote,
     Unquote,
     UnquoteSplicing,
@@ -59,26 +64,8 @@ impl TokenKind {
         matches!(self, TokenKind::CloseParen | TokenKind::CloseBracket)
     }
 
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            TokenKind::Whitespace => "whitespace",
-            TokenKind::LineComment => "line-comment",
-            TokenKind::BlockComment => "block-comment",
-            TokenKind::OpenParen => "open-paren",
-            TokenKind::CloseParen => "close-paren",
-            TokenKind::OpenBracket => "open-bracket",
-            TokenKind::CloseBracket => "close-bracket",
-            TokenKind::Str => "string",
-            TokenKind::Regex => "regex",
-            TokenKind::Atom => "atom",
-            TokenKind::Quote => "quote",
-            TokenKind::QuasiQuote => "quasiquote",
-            TokenKind::Unquote => "unquote",
-            TokenKind::UnquoteSplicing => "unquote-splicing",
-            TokenKind::DatumComment => "datum-comment",
-            TokenKind::Directive => "directive",
-            TokenKind::Error => "error",
-        }
+    pub fn as_str(self) -> &'static str {
+        self.into()
     }
 }
 

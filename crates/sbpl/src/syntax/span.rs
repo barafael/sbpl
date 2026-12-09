@@ -3,6 +3,8 @@
 use alloc::string::String;
 use core::fmt;
 
+use strum::{Display, EnumIter, EnumString, IntoStaticStr};
+
 /// A half-open byte range into the original source.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -58,9 +60,12 @@ impl fmt::Debug for Span {
 }
 
 /// Diagnostic severity. Diagnostics never stop parsing.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, IntoStaticStr, Display, EnumString, EnumIter,
+)]
+#[strum(serialize_all = "lowercase")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+#[cfg_attr(feature = "serde", serde(into = "&'static str"))]
 pub enum Severity {
     Info,
     Warning,
@@ -68,95 +73,91 @@ pub enum Severity {
 }
 
 impl Severity {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Severity::Info => "info",
-            Severity::Warning => "warning",
-            Severity::Error => "error",
-        }
-    }
-}
-
-impl fmt::Display for Severity {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
+    pub fn as_str(self) -> &'static str {
+        self.into()
     }
 }
 
 /// Stable diagnostic codes. Codes are part of the public interface; adding a
 /// code is a minor change, renaming one is a breaking change.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[derive(
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Debug,
+    IntoStaticStr,
+    Display,
+    EnumString,
+    EnumIter,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
+#[cfg_attr(feature = "serde", serde(into = "&'static str"))]
 pub enum DiagnosticCode {
     // lexer
+    #[strum(serialize = "lex.unterminated-string")]
     UnterminatedString,
+    #[strum(serialize = "lex.unterminated-block-comment")]
     UnterminatedBlockComment,
+    #[strum(serialize = "lex.unterminated-directive")]
     UnterminatedDirective,
     // parser
+    #[strum(serialize = "parse.unclosed-list")]
     UnclosedList,
+    #[strum(serialize = "parse.unexpected-close")]
     UnexpectedClose,
+    #[strum(serialize = "parse.unexpected-eof")]
     UnexpectedEof,
+    #[strum(serialize = "parse.depth-limit")]
     DepthLimit,
     // operations
+    #[strum(serialize = "ops.empty-rule")]
     EmptyRule,
+    #[strum(serialize = "ops.missing-operation")]
     MissingOperation,
+    #[strum(serialize = "ops.duplicate-default")]
     DuplicateDefault,
+    #[strum(serialize = "ops.duplicate-version")]
     DuplicateVersion,
+    #[strum(serialize = "ops.unknown-operation")]
     UnknownOperation,
+    #[strum(serialize = "ops.unknown-filter")]
     UnknownFilter,
+    #[strum(serialize = "ops.unknown-modifier")]
     UnknownModifier,
+    #[strum(serialize = "ops.duplicate-rule")]
     DuplicateRule,
+    #[strum(serialize = "ops.dynamic")]
     DynamicConstruct,
     // lint
+    #[strum(serialize = "lint.operation-without-filters")]
     OperationWithoutFilters,
+    #[strum(serialize = "lint.relative-path")]
     RelativePath,
+    #[strum(serialize = "lint.home-path")]
     HomePath,
+    #[strum(serialize = "lint.no-sandbox")]
     NoSandboxModifier,
+    #[strum(serialize = "lint.plain-string-regex")]
     PlainStringRegex,
+    #[strum(serialize = "lint.control-character")]
     ControlCharacter,
+    #[strum(serialize = "lint.unsupported-marker")]
     UnsupportedMarker,
+    #[strum(serialize = "lint.conflicting-default")]
     ConflictingDefault,
+    #[strum(serialize = "lint.empty-profile")]
     EmptyProfile,
+    #[strum(serialize = "lint.unknown-family")]
     UnknownFamily,
 }
 
 impl DiagnosticCode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            DiagnosticCode::UnterminatedString => "lex.unterminated-string",
-            DiagnosticCode::UnterminatedBlockComment => "lex.unterminated-block-comment",
-            DiagnosticCode::UnterminatedDirective => "lex.unterminated-directive",
-            DiagnosticCode::UnclosedList => "parse.unclosed-list",
-            DiagnosticCode::UnexpectedClose => "parse.unexpected-close",
-            DiagnosticCode::UnexpectedEof => "parse.unexpected-eof",
-            DiagnosticCode::DepthLimit => "parse.depth-limit",
-            DiagnosticCode::EmptyRule => "ops.empty-rule",
-            DiagnosticCode::MissingOperation => "ops.missing-operation",
-            DiagnosticCode::DuplicateDefault => "ops.duplicate-default",
-            DiagnosticCode::DuplicateVersion => "ops.duplicate-version",
-            DiagnosticCode::UnknownOperation => "ops.unknown-operation",
-            DiagnosticCode::UnknownFilter => "ops.unknown-filter",
-            DiagnosticCode::UnknownModifier => "ops.unknown-modifier",
-            DiagnosticCode::DuplicateRule => "ops.duplicate-rule",
-            DiagnosticCode::DynamicConstruct => "ops.dynamic",
-            DiagnosticCode::OperationWithoutFilters => "lint.operation-without-filters",
-            DiagnosticCode::RelativePath => "lint.relative-path",
-            DiagnosticCode::HomePath => "lint.home-path",
-            DiagnosticCode::NoSandboxModifier => "lint.no-sandbox",
-            DiagnosticCode::PlainStringRegex => "lint.plain-string-regex",
-            DiagnosticCode::ControlCharacter => "lint.control-character",
-            DiagnosticCode::UnsupportedMarker => "lint.unsupported-marker",
-            DiagnosticCode::ConflictingDefault => "lint.conflicting-default",
-            DiagnosticCode::EmptyProfile => "lint.empty-profile",
-            DiagnosticCode::UnknownFamily => "lint.unknown-family",
-        }
-    }
-}
-
-impl fmt::Display for DiagnosticCode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
+    pub fn as_str(self) -> &'static str {
+        self.into()
     }
 }
 

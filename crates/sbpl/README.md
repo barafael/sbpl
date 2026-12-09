@@ -53,8 +53,8 @@ let canonical = format(&tree, FormatOptions { style: Style::Canonical, indent: 2
 
 | feature | default | effect |
 | --- | --- | --- |
-| `std` | yes | convenience; the core types are `core`/`alloc` only |
-| `serde` | no | derives `serde::Serialize` for spans, tokens, diagnostics |
+| `std` | yes | `std::error::Error` for error types via `thiserror`/`strum`; the core types are `core`/`alloc` only |
+| `serde` | no | derives `serde::Serialize` for spans, tokens, diagnostics; enums serialize as their `as_str()` strings |
 
 ```sh
 cargo build -p sbpl --no-default-features

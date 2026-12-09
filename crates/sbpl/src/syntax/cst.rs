@@ -11,18 +11,16 @@ use alloc::vec::Vec;
 use super::lexer::{Token, TokenKind};
 use super::span::Span;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, IntoStaticStr, Display, EnumString)]
+#[strum(serialize_all = "kebab-case")]
 pub enum Delimiter {
     Paren,
     Bracket,
 }
 
 impl Delimiter {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Delimiter::Paren => "paren",
-            Delimiter::Bracket => "bracket",
-        }
+    pub fn as_str(self) -> &'static str {
+        self.into()
     }
 }
 
@@ -32,22 +30,22 @@ pub enum StringKind {
     Regex,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, IntoStaticStr, Display, EnumString)]
+#[strum(serialize_all = "kebab-case")]
 pub enum QuoteKind {
+    #[strum(serialize = "'")]
     Quote,
+    #[strum(serialize = "`")]
     QuasiQuote,
+    #[strum(serialize = ",")]
     Unquote,
+    #[strum(serialize = ",@")]
     UnquoteSplicing,
 }
 
 impl QuoteKind {
-    pub const fn marker(self) -> &'static str {
-        match self {
-            QuoteKind::Quote => "'",
-            QuoteKind::QuasiQuote => "`",
-            QuoteKind::Unquote => ",",
-            QuoteKind::UnquoteSplicing => ",@",
-        }
+    pub fn marker(self) -> &'static str {
+        self.into()
     }
 }
 
@@ -151,6 +149,8 @@ pub struct SyntaxTree {
 }
 
 use super::span::Diagnostic;
+
+use strum::{Display, EnumString, IntoStaticStr};
 
 impl SyntaxTree {
     pub fn new(

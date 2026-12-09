@@ -23,9 +23,14 @@ use core::fmt::Write as _;
 
 use crate::syntax::{Diagnostic, DiagnosticCode, NodeKind, Severity, Span, SyntaxNode, SyntaxTree};
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+use strum::{Display, EnumString, IntoStaticStr};
+
+#[derive(
+    Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, IntoStaticStr, Display, EnumString,
+)]
+#[strum(serialize_all = "kebab-case")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+#[cfg_attr(feature = "serde", serde(into = "&'static str"))]
 pub enum Effect {
     Allow,
     Deny,
@@ -33,12 +38,8 @@ pub enum Effect {
 }
 
 impl Effect {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Effect::Allow => "allow",
-            Effect::Deny => "deny",
-            Effect::Delegate => "delegate",
-        }
+    pub fn as_str(self) -> &'static str {
+        self.into()
     }
 }
 
@@ -171,9 +172,10 @@ impl Rule {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, IntoStaticStr, Display, EnumString)]
+#[strum(serialize_all = "kebab-case")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
+#[cfg_attr(feature = "serde", serde(into = "&'static str"))]
 pub enum DynamicKind {
     Import,
     Define,
@@ -181,24 +183,15 @@ pub enum DynamicKind {
     Let,
     Param,
     Macro,
+    #[strum(serialize = "set!")]
     Assignment,
     Conditional,
     StringAppend,
 }
 
 impl DynamicKind {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            DynamicKind::Import => "import",
-            DynamicKind::Define => "define",
-            DynamicKind::Lambda => "lambda",
-            DynamicKind::Let => "let",
-            DynamicKind::Param => "param",
-            DynamicKind::Macro => "macro",
-            DynamicKind::Assignment => "set!",
-            DynamicKind::Conditional => "conditional",
-            DynamicKind::StringAppend => "string-append",
-        }
+    pub fn as_str(self) -> &'static str {
+        self.into()
     }
 
     fn from_head(head: &str) -> Option<Self> {

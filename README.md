@@ -55,9 +55,11 @@ for rule in &analysis.rules {
 }
 ```
 
-The library has no default dependencies. `serde` support for spans, token
-kinds and diagnostics is behind the `serde` feature, and the crate builds with
-`no_std + alloc`:
+The library depends only on `strum` (enum names) and `thiserror` (error
+types), both without their default features. `serde` support for spans, token
+kinds and diagnostics is behind the `serde` feature; enums serialize to the same
+strings as their `as_str()`/`Display` forms (e.g. `"lex.unterminated-string"`).
+The crate builds with `no_std + alloc` on Rust 1.81+:
 
 ```sh
 cargo build -p sbpl --no-default-features
@@ -175,7 +177,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo build -p sbpl --no-default-features
 
-# Corpus tools (corpus path defaults to /home/rafael/sbpl-corpus/files)
+# Corpus tools (--corpus defaults to $SBPL_CORPUS_DIR, then /home/rafael/sbpl-corpus/files)
 cargo run -p xtask -- census
 cargo run -p xtask -- check-corpus
 cargo run -p xtask -- mine-corpus

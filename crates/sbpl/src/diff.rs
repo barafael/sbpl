@@ -12,6 +12,8 @@ use core::fmt;
 use crate::ops::{Analysis, Effect, Rule};
 use crate::syntax::Span;
 
+use strum::{Display, EnumString, IntoStaticStr};
+
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct RuleSignature {
     pub effect: Effect,
@@ -81,9 +83,10 @@ impl fmt::Display for RuleSignature {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, IntoStaticStr, Display, EnumString)]
+#[strum(serialize_all = "kebab-case")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+#[cfg_attr(feature = "serde", serde(into = "&'static str"))]
 pub enum Privilege {
     Unchanged,
     Increased,
@@ -92,13 +95,8 @@ pub enum Privilege {
 }
 
 impl Privilege {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Privilege::Unchanged => "unchanged",
-            Privilege::Increased => "increased",
-            Privilege::Decreased => "decreased",
-            Privilege::Mixed => "mixed",
-        }
+    pub fn as_str(self) -> &'static str {
+        self.into()
     }
 }
 

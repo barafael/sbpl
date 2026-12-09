@@ -8,9 +8,14 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+use strum::{Display, EnumString, IntoStaticStr};
+
+#[derive(
+    Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, IntoStaticStr, Display, EnumString,
+)]
+#[strum(serialize_all = "kebab-case")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+#[cfg_attr(feature = "serde", serde(into = "&'static str"))]
 pub enum Family {
     File,
     Mach,
@@ -25,26 +30,16 @@ pub enum Family {
 }
 
 impl Family {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Family::File => "file",
-            Family::Mach => "mach",
-            Family::Ipc => "ipc",
-            Family::Iokit => "iokit",
-            Family::Sysctl => "sysctl",
-            Family::Syscall => "syscall",
-            Family::Process => "process",
-            Family::Network => "network",
-            Family::System => "system",
-            Family::Other => "other",
-        }
+    pub fn as_str(self) -> &'static str {
+        self.into()
     }
 }
 
 /// Argument shape of a filter.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, IntoStaticStr, Display, EnumString)]
+#[strum(serialize_all = "kebab-case")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+#[cfg_attr(feature = "serde", serde(into = "&'static str"))]
 pub enum ArgKind {
     String,
     Regex,
@@ -56,16 +51,8 @@ pub enum ArgKind {
 }
 
 impl ArgKind {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            ArgKind::String => "string",
-            ArgKind::Regex => "regex",
-            ArgKind::Path => "path",
-            ArgKind::Bool => "bool",
-            ArgKind::Int => "int",
-            ArgKind::Expr => "expr",
-            ArgKind::Unknown => "unknown",
-        }
+    pub fn as_str(self) -> &'static str {
+        self.into()
     }
 }
 

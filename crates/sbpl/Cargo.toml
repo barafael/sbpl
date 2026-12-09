@@ -10,10 +10,13 @@ keywords = ["sandbox", "sbpl", "macos", "parser", "security"]
 
 [features]
 default = ["std"]
-std = []
+std = ["strum/std", "thiserror/std"]
 serde = ["dep:serde"]
 
 [dependencies]
+strum = { workspace = true }
+thiserror = { workspace = true }
 serde = { version = "1", optional = true, default-features = false, features = ["derive", "alloc"] }
 
 [dev-dependencies]
+strum = { workspace = true }

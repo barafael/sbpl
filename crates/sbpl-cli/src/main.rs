@@ -3,6 +3,8 @@
 //! Every command reads files (or `-` for stdin) and emits either human text or
 //! a stable JSON envelope carrying a `schema` string.
 
+mod error;
+
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -10,6 +12,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::{json, Map, Value as Json};
 
+use crate::error::CliError;
 use sbpl::diff::{diff, Privilege, RuleDiff};
 use sbpl::format::{format, FormatOptions, Style};
 use sbpl::lint::{lint, LintOptions};
@@ -175,13 +178,13 @@ fn main() -> ExitCode {
     match run(cli.command) {
         Ok(code) => ExitCode::from(code),
         Err(err) => {
-            eprintln!("sbpl: {err}");
+            eprintln!("sbpl: {}", err.report());
             ExitCode::from(2)
         }
     }
 }
 
-fn run(command: Command) -> Result<u8, String> {
+fn run(command: Command) -> Result<u8, CliError> {
     match command {
         Command::Parse(args) => parse_command(args),
         Command::Fmt(args) => fmt_command(args),
@@ -196,7 +199,7 @@ fn run(command: Command) -> Result<u8, String> {
 // ---------------------------------------------------------------------------
 // parse
 
-fn parse_command(args: ParseArgs) -> Result<u8, String> {
+fn parse_command(args: ParseArgs) -> Result<u8, CliError> {
     let files = default_files(args.files);
     let mut status = 0u8;
     let mut envelope = Vec::new();
@@ -289,7 +292,7 @@ fn sexp_dump(tree: &SyntaxTree, node: &SyntaxNode) -> String {
 // ---------------------------------------------------------------------------
 // fmt
 
-fn fmt_command(args: FmtArgs) -> Result<u8, String> {
+fn fmt_command(args: FmtArgs) -> Result<u8, CliError> {
     let files = default_files(args.files);
     let options = FormatOptions {
         style: args.style.into(),
@@ -308,10 +311,12 @@ fn fmt_command(args: FmtArgs) -> Result<u8, String> {
             }
         } else if args.write {
             if file == Path::new("-") {
-                return Err("cannot use --write with stdin".into());
+                return Err(CliError::WriteToStdin);
             }
-            std::fs::write(file, formatted.as_bytes())
-                .map_err(|err| format!("{}: {err}", file.display()))?;
+            std::fs::write(file, formatted.as_bytes()).map_err(|source| CliError::WriteFile {
+                path: file.clone(),
+                source,
+            })?;
         } else {
             print!("{formatted}");
         }
@@ -322,7 +327,7 @@ fn fmt_command(args: FmtArgs) -> Result<u8, String> {
 // ---------------------------------------------------------------------------
 // lint
 
-fn lint_command(args: LintArgs) -> Result<u8, String> {
+fn lint_command(args: LintArgs) -> Result<u8, CliError> {
     let files = default_files(args.files);
     let options = LintOptions {
         include_info: !args.no_info,
@@ -369,10 +374,10 @@ fn lint_command(args: LintArgs) -> Result<u8, String> {
 // ---------------------------------------------------------------------------
 // ops
 
-fn ops_command(args: OpsArgs) -> Result<u8, String> {
+fn ops_command(args: OpsArgs) -> Result<u8, CliError> {
     if let Some(name) = &args.lookup {
         let Some(info) = ops::registry::lookup_operation(name) else {
-            return Err(format!("unknown operation `{name}`"));
+            return Err(CliError::UnknownOperation(name.clone()));
         };
         if args.json {
             println!(
@@ -473,7 +478,7 @@ fn ops_command(args: OpsArgs) -> Result<u8, String> {
 // ---------------------------------------------------------------------------
 // diff
 
-fn diff_command(args: DiffArgs) -> Result<u8, String> {
+fn diff_command(args: DiffArgs) -> Result<u8, CliError> {
     let old_source = read_input(&args.old)?;
     let new_source = read_input(&args.new)?;
     let old_analysis = ops::analyze(&sbpl::parse(&old_source));
@@ -533,7 +538,7 @@ fn print_diff(result: &RuleDiff) {
 // ---------------------------------------------------------------------------
 // explain
 
-fn explain_command(args: ExplainArgs) -> Result<u8, String> {
+fn explain_command(args: ExplainArgs) -> Result<u8, CliError> {
     let source = read_input(&args.file)?;
     let tree = sbpl::parse(&source);
     let analysis = ops::analyze(&tree);
@@ -649,16 +654,16 @@ fn explain_command(args: ExplainArgs) -> Result<u8, String> {
 // ---------------------------------------------------------------------------
 // batch
 
-fn batch_command(args: BatchArgs) -> Result<u8, String> {
+fn batch_command(args: BatchArgs) -> Result<u8, CliError> {
     let list = match args.paths_from {
         Some(path) => {
-            std::fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?
+            std::fs::read_to_string(&path).map_err(|source| CliError::ReadFile { path, source })?
         }
         None => {
             let mut buffer = String::new();
             io::stdin()
                 .read_to_string(&mut buffer)
-                .map_err(|err| format!("stdin: {err}"))?;
+                .map_err(CliError::ReadStdin)?;
             buffer
         }
     };
@@ -681,7 +686,7 @@ fn batch_command(args: BatchArgs) -> Result<u8, String> {
                     "ok": false,
                     "error": err.to_string(),
                 });
-                writeln!(out, "{record}").map_err(|err| err.to_string())?;
+                writeln!(out, "{record}").map_err(CliError::WriteOutput)?;
                 status = 1;
                 continue;
             }
@@ -738,9 +743,9 @@ fn batch_command(args: BatchArgs) -> Result<u8, String> {
         if tree.has_errors() {
             status = 1;
         }
-        writeln!(out, "{record}").map_err(|err| err.to_string())?;
+        writeln!(out, "{record}").map_err(CliError::WriteOutput)?;
     }
-    out.flush().map_err(|err| err.to_string())?;
+    out.flush().map_err(CliError::WriteOutput)?;
     Ok(status)
 }
 
@@ -755,15 +760,18 @@ fn default_files(files: Vec<PathBuf>) -> Vec<PathBuf> {
     }
 }
 
-fn read_input(path: &Path) -> Result<String, String> {
+fn read_input(path: &Path) -> Result<String, CliError> {
     if path == Path::new("-") {
         let mut buffer = String::new();
         io::stdin()
             .read_to_string(&mut buffer)
-            .map_err(|err| format!("stdin: {err}"))?;
+            .map_err(CliError::ReadStdin)?;
         Ok(buffer)
     } else {
-        std::fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))
+        std::fs::read_to_string(path).map_err(|source| CliError::ReadFile {
+            path: path.to_path_buf(),
+            source,
+        })
     }
 }
 

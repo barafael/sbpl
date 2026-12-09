@@ -334,3 +334,22 @@ fn stdin_input() {
     let json = parse_json(&output);
     assert_eq!(json["files"][0]["path"], "<stdin>");
 }
+
+#[test]
+fn io_errors_report_the_source_chain_and_exit_2() {
+    let missing = temp_dir("missing").join("nope.sbpl");
+    let output = run(&["parse", missing.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(2));
+    let message = stderr(&output);
+    assert!(
+        message.starts_with(&format!("sbpl: cannot read {}: ", missing.display())),
+        "{message}"
+    );
+
+    let output = run(&["ops", "--lookup", "no-such-operation"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        stderr(&output).trim(),
+        "sbpl: unknown operation `no-such-operation`"
+    );
+}

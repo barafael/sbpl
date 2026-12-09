@@ -5,128 +5,172 @@
 //!   cargo run -p xtask -- census        [--corpus DIR] [--limit N]
 //!   cargo run -p xtask -- check-corpus  [--corpus DIR] [--skip-fmt] [--limit N]
 //!   cargo run -p xtask -- mine-corpus   [--corpus DIR] [--out FILE]
+//!
+//! `--corpus` defaults to `$SBPL_CORPUS_DIR`, then to the local corpus path.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::error::Error as _;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::string::FromUtf8Error;
 use std::time::Instant;
 
+use clap::{Parser, Subcommand};
 use sbpl::format::{format, FormatOptions, Style};
-use sbpl::ops::{self, Analysis, Effect, Filter, Rule};
+use sbpl::ops::{self, Analysis, Filter, Rule};
 
 const DEFAULT_CORPUS: &str = "/home/rafael/sbpl-corpus/files";
 const REGISTRY_OUT: &str = "crates/sbpl/src/ops/registry_data.rs";
 
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some(command) = args.first().map(String::as_str) else {
-        eprintln!("usage: xtask <census|check-corpus|mine-corpus|fmt-debug> [options]");
-        return ExitCode::from(2);
-    };
-    let options = Options::from_args(&args[1..]);
-    match command {
-        "census" => census(&options),
-        "check-corpus" => check_corpus(&options),
-        "mine-corpus" => mine_corpus(&options),
-        "fmt-debug" => fmt_debug(&options),
-        other => {
-            eprintln!("unknown command `{other}`");
-            ExitCode::from(2)
-        }
-    }
+#[derive(Parser)]
+#[command(about = "Developer tasks: corpus census, validation and registry mining")]
+struct Cli {
+    #[command(subcommand)]
+    task: Task,
 }
 
-#[derive(Debug)]
-struct Options {
+#[derive(Subcommand)]
+enum Task {
+    /// Corpus statistics: sizes, versions, operation/filter usage.
+    Census(CorpusArgs),
+    /// Parse, roundtrip and format every corpus file; fail on any regression.
+    CheckCorpus {
+        #[command(flatten)]
+        corpus: CorpusArgs,
+        /// Only check the syntax layer.
+        #[arg(long)]
+        skip_fmt: bool,
+    },
+    /// Regenerate the operation/filter registry from the corpus.
+    MineCorpus {
+        #[command(flatten)]
+        corpus: CorpusArgs,
+        #[arg(long, default_value = REGISTRY_OUT)]
+        out: PathBuf,
+    },
+    /// Show where canonical formatting of one file is not idempotent.
+    FmtDebug { file: PathBuf },
+}
+
+#[derive(clap::Args)]
+struct CorpusArgs {
+    #[arg(long, env = "SBPL_CORPUS_DIR", default_value = DEFAULT_CORPUS)]
     corpus: PathBuf,
-    out: PathBuf,
-    file: Option<PathBuf>,
+    /// Only process the first N files (sorted by path).
+    #[arg(long)]
     limit: Option<usize>,
-    skip_fmt: bool,
 }
 
-impl Options {
-    fn from_args(args: &[String]) -> Self {
-        let mut options = Self {
-            corpus: PathBuf::from(DEFAULT_CORPUS),
-            out: PathBuf::from(REGISTRY_OUT),
-            file: None,
-            limit: None,
-            skip_fmt: false,
-        };
-        let mut i = 0;
-        while i < args.len() {
-            match args[i].as_str() {
-                "--corpus" => {
-                    if let Some(value) = args.get(i + 1) {
-                        options.corpus = PathBuf::from(value);
-                        i += 1;
-                    }
-                }
-                "--out" => {
-                    if let Some(value) = args.get(i + 1) {
-                        options.out = PathBuf::from(value);
-                        i += 1;
-                    }
-                }
-                "--limit" => {
-                    if let Some(value) = args.get(i + 1) {
-                        options.limit = value.parse().ok();
-                        i += 1;
-                    }
-                }
-                "--skip-fmt" => options.skip_fmt = true,
-                other if other.starts_with('-') => {
-                    eprintln!("warning: ignoring unknown argument `{other}`")
-                }
-                other => options.file = Some(PathBuf::from(other)),
-            }
-            i += 1;
-        }
-        options
+#[derive(Debug, thiserror::Error)]
+enum XtaskError {
+    #[error("cannot list {}", path.display())]
+    ReadDir {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("cannot read {}", path.display())]
+    ReadFile {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} is not UTF-8", path.display())]
+    NotUtf8 {
+        path: PathBuf,
+        #[source]
+        source: FromUtf8Error,
+    },
+    #[error("cannot write {}", path.display())]
+    WriteFile {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+}
+
+/// The error and its source chain on one line: `outer: cause: root cause`.
+fn report(err: &XtaskError) -> String {
+    let mut out = err.to_string();
+    let mut source = err.source();
+    while let Some(cause) = source {
+        out.push_str(": ");
+        out.push_str(&cause.to_string());
+        source = cause.source();
     }
+    out
 }
 
-fn corpus_files(root: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    walk(root, &mut files);
-    files.sort();
-    files
-}
-
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
+fn main() -> ExitCode {
+    let result = match Cli::parse().task {
+        Task::Census(corpus) => census(&corpus),
+        Task::CheckCorpus { corpus, skip_fmt } => check_corpus(&corpus, skip_fmt),
+        Task::MineCorpus { corpus, out } => mine_corpus(&corpus, &out),
+        Task::FmtDebug { file } => fmt_debug(&file),
     };
-    for entry in entries.flatten() {
+    result.unwrap_or_else(|err| {
+        eprintln!("xtask: {}", report(&err));
+        ExitCode::from(2)
+    })
+}
+
+fn corpus_files(args: &CorpusArgs) -> Result<Vec<PathBuf>, XtaskError> {
+    let mut files = Vec::new();
+    walk(&args.corpus, &mut files)?;
+    files.sort();
+    if let Some(limit) = args.limit {
+        files.truncate(limit);
+    }
+    Ok(files)
+}
+
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), XtaskError> {
+    let read_dir_error = |source| XtaskError::ReadDir {
+        path: dir.to_path_buf(),
+        source,
+    };
+    for entry in fs::read_dir(dir).map_err(read_dir_error)? {
+        let entry = entry.map_err(read_dir_error)?;
         let path = entry.path();
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
+        let file_type = entry.file_type().map_err(read_dir_error)?;
         if file_type.is_dir() {
-            walk(&path, out);
+            walk(&path, out)?;
         } else if file_type.is_file() {
             out.push(path);
         }
     }
+    Ok(())
 }
 
-fn load(path: &Path) -> Option<String> {
-    let bytes = fs::read(path).ok()?;
-    match String::from_utf8(bytes) {
-        Ok(text) => Some(text),
-        Err(err) => {
-            eprintln!("skip (non-utf8): {} ({err})", path.display());
-            None
+fn load(path: &Path) -> Result<String, XtaskError> {
+    let bytes = fs::read(path).map_err(|source| XtaskError::ReadFile {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    String::from_utf8(bytes).map_err(|source| XtaskError::NotUtf8 {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+/// [`load`] for corpus scans: non-UTF-8 files are reported and skipped
+/// (`Ok(None)`), any other failure ends the task.
+fn load_corpus_file(path: &Path) -> Result<Option<String>, XtaskError> {
+    match load(path) {
+        Ok(source) => Ok(Some(source)),
+        Err(err @ XtaskError::NotUtf8 { .. }) => {
+            eprintln!("skip: {}", report(&err));
+            Ok(None)
         }
+        Err(err) => Err(err),
     }
 }
 
-fn census(options: &Options) -> ExitCode {
-    let files = corpus_files(&options.corpus);
-    let files = limit(files, options.limit);
-    println!("corpus: {}", options.corpus.display());
+fn census(args: &CorpusArgs) -> Result<ExitCode, XtaskError> {
+    let files = corpus_files(args)?;
+    println!("corpus: {}", args.corpus.display());
     println!("files: {}", files.len());
 
     let started = Instant::now();
@@ -143,7 +187,7 @@ fn census(options: &Options) -> ExitCode {
     let mut non_utf8 = 0usize;
 
     for path in &files {
-        let Some(source) = load(path) else {
+        let Some(source) = load_corpus_file(path)? else {
             non_utf8 += 1;
             continue;
         };
@@ -203,7 +247,7 @@ fn census(options: &Options) -> ExitCode {
         println!("  {count:>9}  {name}");
     }
     println!("\nmodifiers: {modifiers:?}");
-    ExitCode::SUCCESS
+    Ok(ExitCode::SUCCESS)
 }
 
 fn collect_filters(filters: &[Filter], counts: &mut HashMap<String, usize>) {
@@ -213,13 +257,12 @@ fn collect_filters(filters: &[Filter], counts: &mut HashMap<String, usize>) {
     }
 }
 
-fn check_corpus(options: &Options) -> ExitCode {
-    let files = corpus_files(&options.corpus);
-    let files = limit(files, options.limit);
+fn check_corpus(args: &CorpusArgs, skip_fmt: bool) -> Result<ExitCode, XtaskError> {
+    let files = corpus_files(args)?;
     println!(
         "checking {} files in {}",
         files.len(),
-        options.corpus.display()
+        args.corpus.display()
     );
     let started = Instant::now();
 
@@ -232,7 +275,7 @@ fn check_corpus(options: &Options) -> ExitCode {
     let mut bytes = 0usize;
 
     for path in &files {
-        let Some(source) = load(path) else {
+        let Some(source) = load_corpus_file(path)? else {
             non_utf8 += 1;
             continue;
         };
@@ -269,7 +312,7 @@ fn check_corpus(options: &Options) -> ExitCode {
         // Analysis must never panic and may be partial.
         let analysis = ops::analyze(&tree);
 
-        if !options.skip_fmt {
+        if !skip_fmt {
             let canonical = format(
                 &tree,
                 FormatOptions {
@@ -344,24 +387,19 @@ fn check_corpus(options: &Options) -> ExitCode {
 
     if failures.is_empty() {
         println!("OK");
-        ExitCode::SUCCESS
+        Ok(ExitCode::SUCCESS)
     } else {
         println!("\nFAILURES (showing up to 40):");
         for failure in failures.iter().take(40) {
             println!("  {failure}");
         }
-        ExitCode::FAILURE
+        Ok(ExitCode::FAILURE)
     }
 }
 
-fn mine_corpus(options: &Options) -> ExitCode {
-    let files = corpus_files(&options.corpus);
-    let files = limit(files, options.limit);
-    println!(
-        "mining {} files in {}",
-        files.len(),
-        options.corpus.display()
-    );
+fn mine_corpus(args: &CorpusArgs, out: &Path) -> Result<ExitCode, XtaskError> {
+    let files = corpus_files(args)?;
+    println!("mining {} files in {}", files.len(), args.corpus.display());
     let started = Instant::now();
 
     let mut operations: HashMap<String, usize> = HashMap::new();
@@ -371,7 +409,7 @@ fn mine_corpus(options: &Options) -> ExitCode {
     let mut skipped = 0usize;
 
     for path in &files {
-        let Some(source) = load(path) else {
+        let Some(source) = load_corpus_file(path)? else {
             skipped += 1;
             continue;
         };
@@ -400,16 +438,17 @@ fn mine_corpus(options: &Options) -> ExitCode {
     }
 
     let data = render_registry(&operations, &filters, &modifiers, &pairs);
-    if let Some(parent) = options.out.parent() {
-        fs::create_dir_all(parent).ok();
+    let write_error = |source| XtaskError::WriteFile {
+        path: out.to_path_buf(),
+        source,
+    };
+    if let Some(parent) = out.parent() {
+        fs::create_dir_all(parent).map_err(write_error)?;
     }
-    if let Err(err) = fs::write(&options.out, &data) {
-        eprintln!("cannot write {}: {err}", options.out.display());
-        return ExitCode::FAILURE;
-    }
+    fs::write(out, &data).map_err(write_error)?;
     println!(
         "wrote {} ({} operations, {} filters, {} modifiers, {} bytes) in {:?}",
-        options.out.display(),
+        out.display(),
         operations.len(),
         filters.len(),
         modifiers.len(),
@@ -417,7 +456,7 @@ fn mine_corpus(options: &Options) -> ExitCode {
         started.elapsed()
     );
     println!("skipped non-utf8: {skipped}");
-    ExitCode::SUCCESS
+    Ok(ExitCode::SUCCESS)
 }
 
 fn mine_pairs(rule: &Rule, pairs: &mut HashMap<String, BTreeSet<String>>) {
@@ -574,14 +613,8 @@ fn rule_signatures(analysis: &Analysis) -> Vec<String> {
     signatures
 }
 
-fn fmt_debug(options: &Options) -> ExitCode {
-    let Some(path) = options.file.as_deref() else {
-        eprintln!("usage: xtask fmt-debug FILE");
-        return ExitCode::from(2);
-    };
-    let Some(source) = load(path) else {
-        return ExitCode::FAILURE;
-    };
+fn fmt_debug(path: &Path) -> Result<ExitCode, XtaskError> {
+    let source = load(path)?;
     let tree = sbpl::parse(&source);
     let opts = FormatOptions {
         style: Style::Canonical,
@@ -592,7 +625,7 @@ fn fmt_debug(options: &Options) -> ExitCode {
     let second = format(&sbpl::parse(&first), opts);
     if first == second {
         println!("idempotent");
-        return ExitCode::SUCCESS;
+        return Ok(ExitCode::SUCCESS);
     }
     let a: Vec<&str> = first.lines().collect();
     let b: Vec<&str> = second.lines().collect();
@@ -612,17 +645,5 @@ fn fmt_debug(options: &Options) -> ExitCode {
             break;
         }
     }
-    ExitCode::FAILURE
-}
-
-fn limit<T>(mut items: Vec<T>, limit: Option<usize>) -> Vec<T> {
-    if let Some(limit) = limit {
-        items.truncate(limit);
-    }
-    items
-}
-
-#[allow(dead_code)]
-fn effect_name(effect: Effect) -> &'static str {
-    effect.as_str()
+    Ok(ExitCode::FAILURE)
 }

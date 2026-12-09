@@ -7,7 +7,6 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.81"
 license = "MIT OR Apache-2.0"
-description = "A lossless syntax toolkit for Apple Sandbox Profile Language"
 
 [workspace.dependencies]
 sbpl = { path = "crates/sbpl", version = "0.1.0" }

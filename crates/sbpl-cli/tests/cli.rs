@@ -114,7 +114,11 @@ fn lint_json_reports_paths_and_exit_codes() {
         .map(|d| d["code"].as_str().unwrap())
         .collect();
     assert!(codes.contains(&"lint.relative-path"), "{codes:?}");
-    assert!(codes.contains(&"lint.home-path"), "{codes:?}");
+    assert_eq!(
+        codes.iter().filter(|c| **c == "lint.home-path").count(),
+        2,
+        "`~/…` and `$HOME/…` both warn: {codes:?}"
+    );
 
     let denied = run(&["lint", "--deny-warnings", path.to_str().unwrap()]);
     assert_eq!(denied.status.code(), Some(1));

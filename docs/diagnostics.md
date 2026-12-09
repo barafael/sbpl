@@ -47,7 +47,7 @@ Unknown names are warnings with spelling suggestions, not parse errors.
 | --- | --- | --- |
 | `lint.operation-without-filters` | warning | a file operation is allowed with no filters |
 | `lint.relative-path` | warning | a path filter value is relative |
-| `lint.home-path` | warning | a path starts with `~` or `$HOME` |
+| `lint.home-path` | warning | a path starts with `~`, `$HOME` or `${HOME}` |
 | `lint.no-sandbox` | warning | `(with no-sandbox)` is used |
 | `lint.plain-string-regex` | warning | a regex filter uses `"…"` instead of `#"…"` |
 | `lint.control-character` | warning | a literal value contains a C0 control character |

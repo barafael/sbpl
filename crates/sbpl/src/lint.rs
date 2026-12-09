@@ -255,11 +255,11 @@ fn check_filter(filter: &Filter, out: &mut Vec<Diagnostic>) {
             if text.is_empty() {
                 continue;
             }
-            if text.starts_with('~') {
+            if is_home_relative(text) {
                 out.push(Diagnostic::new(
                     Severity::Warning,
                     DiagnosticCode::HomePath,
-                    "SBPL does not expand `~`; use an absolute path or `(param …)`",
+                    "SBPL does not expand `~` or `$HOME`; use an absolute path or `(param …)`",
                     arg.span,
                 ));
             } else if !is_absolute_or_dynamic(text) {
@@ -276,6 +276,18 @@ fn check_filter(filter: &Filter, out: &mut Vec<Diagnostic>) {
     for arg in &filter.args {
         check_value(arg, out);
     }
+}
+
+/// `~…`, `$HOME`, `${HOME}` and their `/…` forms. Other `$VAR` text stays
+/// dynamic: SBPL leaves it to the embedding program.
+fn is_home_relative(text: &str) -> bool {
+    if text.starts_with('~') {
+        return true;
+    }
+    ["$HOME", "${HOME}"].iter().any(|var| {
+        text.strip_prefix(var)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
 }
 
 fn check_value(value: &Value, out: &mut Vec<Diagnostic>) {

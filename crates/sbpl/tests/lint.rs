@@ -128,3 +128,28 @@ fn unsupported_markers_are_informational() {
         .expect("marker");
     assert_eq!(marker.severity, sbpl::Severity::Info);
 }
+
+#[test]
+fn home_variable_paths_are_flagged() {
+    for path in ["$HOME", "$HOME/Library", "${HOME}/Library"] {
+        let source = format!("(deny default)\n(allow file-read* (subpath \"{path}\"))");
+        let codes = codes(&source);
+        assert_eq!(
+            codes
+                .iter()
+                .filter(|c| **c == DiagnosticCode::HomePath)
+                .count(),
+            1,
+            "{path}: {codes:?}"
+        );
+        assert!(!codes.contains(&DiagnosticCode::RelativePath), "{path}");
+    }
+    for path in ["$HOMEDIR/x", "$TMPDIR/x", "$(HOME)/x"] {
+        let source = format!("(deny default)\n(allow file-read* (subpath \"{path}\"))");
+        let codes = codes(&source);
+        assert!(
+            !codes.contains(&DiagnosticCode::HomePath),
+            "{path}: {codes:?}"
+        );
+    }
+}

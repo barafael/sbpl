@@ -16,6 +16,7 @@ pub use value::{
     try_quote, QuoteError, StringValue, Value, ValueKind,
 };
 
+use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt::Write as _;
@@ -279,82 +280,98 @@ impl Analysis {
 
 /// Analyse a parsed tree. Never fails; malformed rules become diagnostics.
 pub fn analyze(tree: &SyntaxTree) -> Analysis {
-    let mut analysis = Analysis::new();
-    for node in &tree.root.children {
-        walk(node, tree.source(), &mut analysis);
-    }
-    analysis
-}
-
-fn walk(node: &SyntaxNode, source: &str, analysis: &mut Analysis) {
-    if !node.is_list() {
-        return;
-    }
-    let Some(head) = node.head_atom(source) else {
-        return;
+    let mut walker = Walker {
+        analysis: Analysis::new(),
+        seen_dynamics: BTreeSet::new(),
     };
-    match head {
-        "allow" | "deny" | "delegate" => {
-            let (rule, diagnostics) = parse_rule(node, source);
-            analysis.rules.push(rule);
-            analysis.diagnostics.extend(diagnostics);
+    for node in &tree.root.children {
+        walker.walk(node, tree.source());
+    }
+    walker.analysis
+}
+
+/// Traversal state for [`analyze`]. `seen_dynamics` holds the spans of the
+/// dynamic constructs already recorded: `walk` and `scan_dynamics` both visit
+/// the bodies of `let`/conditional forms, and each construct must be reported
+/// once.
+struct Walker {
+    analysis: Analysis,
+    seen_dynamics: BTreeSet<Span>,
+}
+
+impl Walker {
+    fn push_dynamic(&mut self, kind: DynamicKind, head: &str, span: Span) {
+        if self.seen_dynamics.insert(span) {
+            self.analysis.dynamics.push(Dynamic {
+                kind,
+                head: head.to_string(),
+                span,
+            });
         }
-        "version" => {
-            let value = node
-                .children
-                .get(1)
-                .map(|n| n.text(source).to_string())
-                .unwrap_or_default();
-            let version = Version {
-                value,
-                span: node.span,
-            };
-            if analysis.version.is_none() {
-                analysis.version = Some(version.clone());
+    }
+
+    fn walk(&mut self, node: &SyntaxNode, source: &str) {
+        if !node.is_list() {
+            return;
+        }
+        let Some(head) = node.head_atom(source) else {
+            return;
+        };
+        match head {
+            "allow" | "deny" | "delegate" => {
+                let (rule, diagnostics) = parse_rule(node, source);
+                self.analysis.rules.push(rule);
+                self.analysis.diagnostics.extend(diagnostics);
             }
-            analysis.versions.push(version);
-        }
-        "begin" => {
-            for child in &node.children[1..] {
-                walk(child, source, analysis);
-            }
-        }
-        _ => {
-            if let Some(kind) = DynamicKind::from_head(head) {
-                analysis.dynamics.push(Dynamic {
-                    kind,
-                    head: head.to_string(),
+            "version" => {
+                let value = node
+                    .children
+                    .get(1)
+                    .map(|n| n.text(source).to_string())
+                    .unwrap_or_default();
+                let version = Version {
+                    value,
                     span: node.span,
-                });
-                if kind == DynamicKind::Conditional || kind == DynamicKind::Let {
-                    for child in &node.children[1..] {
-                        walk(child, source, analysis);
-                    }
+                };
+                if self.analysis.version.is_none() {
+                    self.analysis.version = Some(version.clone());
                 }
-                // Dynamic markers also occur inside function bodies and
-                // binding lists, which `walk` intentionally does not treat as
-                // static rules.
-                scan_dynamics(node, source, analysis);
+                self.analysis.versions.push(version);
+            }
+            "begin" => {
+                for child in &node.children[1..] {
+                    self.walk(child, source);
+                }
+            }
+            _ => {
+                if let Some(kind) = DynamicKind::from_head(head) {
+                    self.push_dynamic(kind, head, node.span);
+                    if kind == DynamicKind::Conditional || kind == DynamicKind::Let {
+                        for child in &node.children[1..] {
+                            self.walk(child, source);
+                        }
+                    }
+                    // Dynamic markers also occur inside function bodies and
+                    // binding lists, which `walk` intentionally does not treat as
+                    // static rules.
+                    self.scan_dynamics(node, source);
+                }
             }
         }
     }
-}
 
-fn scan_dynamics(node: &SyntaxNode, source: &str, analysis: &mut Analysis) {
-    for child in &node.children {
-        if !child.is_list() {
-            continue;
-        }
-        if let Some(head) = child.head_atom(source) {
-            if let Some(kind) = DynamicKind::from_head(head) {
-                analysis.dynamics.push(Dynamic {
-                    kind,
-                    head: head.to_string(),
-                    span: child.span,
-                });
+    fn scan_dynamics(&mut self, node: &SyntaxNode, source: &str) {
+        for child in &node.children {
+            if !child.is_list() {
+                continue;
             }
+            if let Some(head) = child.head_atom(source) {
+                if let Some(kind) = DynamicKind::from_head(head) {
+                    self.push_dynamic(kind, head, child.span);
+                }
+            }
+            self.scan_dynamics(child, source);
         }
-        scan_dynamics(child, source, analysis);
     }
 }
 

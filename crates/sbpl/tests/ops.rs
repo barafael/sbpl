@@ -179,3 +179,30 @@ fn registry_contains_corpus_operations() {
         Family::Ipc
     );
 }
+
+#[test]
+fn dynamic_constructs_are_reported_once() {
+    let source = r#"(let ((v (param "HOME"))) (when c (import "y.sb")))"#;
+    let analysis = analyze(&sbpl::parse(source));
+    let kinds: Vec<_> = analysis.dynamics.iter().map(|d| d.head.as_str()).collect();
+    assert_eq!(kinds, ["let", "when", "import", "param"]);
+
+    let mut spans: Vec<_> = analysis.dynamics.iter().map(|d| d.span).collect();
+    spans.sort();
+    spans.dedup();
+    assert_eq!(spans.len(), analysis.dynamics.len());
+}
+
+#[test]
+fn nested_dynamics_in_fixture_profile_have_no_duplicates() {
+    let analysis = analyze(&sbpl::parse(PROFILE));
+    let mut keys: Vec<_> = analysis
+        .dynamics
+        .iter()
+        .map(|d| (d.head.clone(), d.span))
+        .collect();
+    let total = keys.len();
+    keys.sort();
+    keys.dedup();
+    assert_eq!(keys.len(), total);
+}

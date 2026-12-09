@@ -151,8 +151,9 @@ Formatting is checked by `xtask check-corpus` for token and rule preservation.
 
 `diff` compares canonical rule signatures, so rule order is irrelevant. It
 reports added, removed and changed rules and a coarse privilege direction
-(`increased`, `decreased`, `mixed`, `unchanged`). This is a review aid, not a
-kernel-semantics proof.
+(`increased`, `decreased`, `mixed`, `unchanged`). Filter-set changes on a paired
+rule count toward the direction; a pure replacement is `mixed`. This is a
+review aid, not a kernel-semantics proof.
 
 ## Corpus and fixtures
 

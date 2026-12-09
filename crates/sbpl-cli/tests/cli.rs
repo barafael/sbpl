@@ -201,6 +201,34 @@ fn diff_reports_privilege_and_change_exit() {
 }
 
 #[test]
+fn diff_reports_filter_change_privilege() {
+    let dir = temp_dir("diff-filter");
+    let old = dir.join("old.sbpl");
+    let new = dir.join("new.sbpl");
+    fs::write(
+        &old,
+        "(deny default)\n(allow file-read* (subpath \"/a\"))\n",
+    )
+    .unwrap();
+    fs::write(
+        &new,
+        "(deny default)\n(allow file-read* (subpath \"/a\") (subpath \"/b\"))\n",
+    )
+    .unwrap();
+
+    let output = run(&[
+        "diff",
+        "--json",
+        old.to_str().unwrap(),
+        new.to_str().unwrap(),
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    let json = parse_json(&output);
+    assert_eq!(json["changed"].as_array().unwrap().len(), 1);
+    assert_eq!(json["privilege"], "increased");
+}
+
+#[test]
 fn ops_lookup_and_list() {
     let output = run(&["ops", "--lookup", "file-read*"]);
     assert!(output.status.success(), "{}", stderr(&output));

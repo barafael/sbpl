@@ -2,8 +2,8 @@
 //!
 //! Two profiles are compared by canonical rule signatures, not by text. A rule
 //! that only moved is not a change. The privilege classification is deliberately
-//! coarse: it describes rule additions and removals, not effective kernel
-//! access.
+//! coarse: it describes rule additions, removals and filter-set changes, not
+//! effective kernel access.
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -202,6 +202,32 @@ pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
             increased = true;
         }
     }
+
+    // Filter-set changes on a paired rule widen or narrow that rule. A pure
+    // replacement (both added and removed) is reported as mixed.
+    for change in &changed {
+        let filters_added = change
+            .after
+            .filters
+            .iter()
+            .any(|filter| !change.before.filters.contains(filter));
+        let filters_removed = change
+            .before
+            .filters
+            .iter()
+            .any(|filter| !change.after.filters.contains(filter));
+        match change.before.effect {
+            Effect::Allow | Effect::Delegate => {
+                increased |= filters_added;
+                decreased |= filters_removed;
+            }
+            Effect::Deny => {
+                decreased |= filters_added;
+                increased |= filters_removed;
+            }
+        }
+    }
+
     let privilege = match (increased, decreased) {
         (false, false) => Some(Privilege::Unchanged),
         (true, false) => Some(Privilege::Increased),

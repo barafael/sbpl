@@ -56,6 +56,52 @@ fn filter_changes_are_reported_as_changed_rules() {
     assert_eq!(result.changed.len(), 1);
     assert!(result.added.is_empty(), "{:?}", result.added);
     assert!(result.changed[0].before.filters.len() < result.changed[0].after.filters.len());
+    assert_eq!(result.privilege, Some(Privilege::Increased));
+}
+
+#[test]
+fn removing_a_filter_from_an_allow_rule_decreases_privilege() {
+    let old = r#"(deny default) (allow file-read* (subpath "/a") (subpath "/b"))"#;
+    let new = r#"(deny default) (allow file-read* (subpath "/a"))"#;
+    let result = compare(old, new);
+    assert_eq!(result.changed.len(), 1);
+    assert_eq!(result.privilege, Some(Privilege::Decreased));
+}
+
+#[test]
+fn adding_a_filter_to_a_deny_rule_decreases_privilege() {
+    let old = r#"(deny default) (deny file-read* (subpath "/a"))"#;
+    let new = r#"(deny default) (deny file-read* (subpath "/a") (subpath "/b"))"#;
+    let result = compare(old, new);
+    assert_eq!(result.changed.len(), 1);
+    assert_eq!(result.privilege, Some(Privilege::Decreased));
+}
+
+#[test]
+fn removing_a_filter_from_a_deny_rule_increases_privilege() {
+    let old = r#"(deny default) (deny file-read* (subpath "/a") (subpath "/b"))"#;
+    let new = r#"(deny default) (deny file-read* (subpath "/a"))"#;
+    let result = compare(old, new);
+    assert_eq!(result.changed.len(), 1);
+    assert_eq!(result.privilege, Some(Privilege::Increased));
+}
+
+#[test]
+fn replacing_a_filter_is_mixed() {
+    let old = r#"(deny default) (allow file-read* (subpath "/a"))"#;
+    let new = r#"(deny default) (allow file-read* (subpath "/"))"#;
+    let result = compare(old, new);
+    assert_eq!(result.changed.len(), 1);
+    assert_eq!(result.privilege, Some(Privilege::Mixed));
+}
+
+#[test]
+fn modifier_only_change_does_not_change_privilege() {
+    let old = r#"(deny default) (allow file-read* (subpath "/a"))"#;
+    let new = r#"(deny default) (allow file-read* (subpath "/a") (with report))"#;
+    let result = compare(old, new);
+    assert_eq!(result.changed.len(), 1);
+    assert_eq!(result.privilege, Some(Privilege::Unchanged));
 }
 
 #[test]

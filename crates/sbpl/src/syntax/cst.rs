@@ -85,6 +85,9 @@ pub struct SyntaxNode {
     pub kind: NodeKind,
     pub span: Span,
     pub children: Vec<SyntaxNode>,
+    /// False when a list was closed by end-of-input, a mismatched delimiter or
+    /// depth-limit recovery. Such nodes are never re-rendered structurally.
+    pub closed: bool,
 }
 
 impl SyntaxNode {
@@ -93,6 +96,7 @@ impl SyntaxNode {
             kind,
             span,
             children: Vec::new(),
+            closed: true,
         }
     }
 

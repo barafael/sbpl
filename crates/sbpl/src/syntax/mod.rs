@@ -13,3 +13,5 @@ pub use cst::{describe_token, Delimiter, NodeKind, QuoteKind, StringKind, Syntax
 pub use lexer::{lex, tokenize, tokens_to_string, Lexed, Token, TokenKind};
 pub use parser::{parse, token_dump};
 pub use span::{Diagnostic, DiagnosticCode, Severity, Span};
+
+pub(crate) use lexer::is_preprocessor_word;

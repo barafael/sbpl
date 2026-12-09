@@ -340,17 +340,13 @@ impl<'a> Lexer<'a> {
     /// Lex a line-oriented preprocessor directive (`#include`, `#if`, …).
     /// Returns false if the word is not a known directive.
     fn lex_preprocessor(&mut self, start: usize) -> bool {
-        const WORDS: &[&str] = &[
-            "if", "ifdef", "ifndef", "else", "elif", "endif", "include", "define", "undef",
-            "pragma", "error", "warning", "line",
-        ];
         let after = start + 1;
         let mut end = after;
         while end < self.bytes.len() && (self.bytes[end].is_ascii_alphabetic()) {
             end += 1;
         }
         let word = &self.src[after..end];
-        if !WORDS.contains(&word) {
+        if !is_preprocessor_word(word) {
             return false;
         }
         // Must be a complete word (`#ifdef` is fine, `#iffy` is not).
@@ -404,6 +400,16 @@ impl<'a> Lexer<'a> {
         }
         self.push(TokenKind::Atom, start);
     }
+}
+
+/// Words that make a `#`-prefixed token a line-oriented preprocessor directive
+/// when they appear at the start of a line.
+pub(crate) fn is_preprocessor_word(word: &str) -> bool {
+    const WORDS: &[&str] = &[
+        "if", "ifdef", "ifndef", "else", "elif", "endif", "include", "define", "undef", "pragma",
+        "error", "warning", "line",
+    ];
+    WORDS.contains(&word)
 }
 
 fn is_ws(b: u8) -> bool {

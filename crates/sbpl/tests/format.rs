@@ -16,6 +16,14 @@ fn options(style: Style) -> FormatOptions {
     }
 }
 
+fn options_at(style: Style, width: usize) -> FormatOptions {
+    FormatOptions {
+        style,
+        indent: 2,
+        width,
+    }
+}
+
 fn non_trivia(tree: &sbpl::SyntaxTree) -> Vec<String> {
     tree.tokens()
         .iter()
@@ -32,9 +40,11 @@ fn canonical_is_idempotent_on_every_edge_fixture() {
             continue;
         }
         let source = fs::read_to_string(&path).unwrap();
-        let first = format(&sbpl::parse(&source), options(Style::Canonical));
-        let second = format(&sbpl::parse(&first), options(Style::Canonical));
-        assert_eq!(first, second, "not idempotent: {path:?}");
+        for width in [20, 80, 100] {
+            let first = format(&sbpl::parse(&source), options_at(Style::Canonical, width));
+            let second = format(&sbpl::parse(&first), options_at(Style::Canonical, width));
+            assert_eq!(first, second, "not idempotent at width {width}: {path:?}");
+        }
     }
 }
 
@@ -47,17 +57,49 @@ fn canonical_preserves_tokens_and_rules() {
         }
         let source = fs::read_to_string(&path).unwrap();
         let tree = sbpl::parse(&source);
-        let formatted = format(&tree, options(Style::Canonical));
-        let reparsed = sbpl::parse(&formatted);
-        assert_eq!(non_trivia(&tree), non_trivia(&reparsed), "{path:?}");
+        for width in [20, 80, 100] {
+            let formatted = format(&tree, options_at(Style::Canonical, width));
+            let reparsed = sbpl::parse(&formatted);
+            assert_eq!(
+                non_trivia(&tree),
+                non_trivia(&reparsed),
+                "width {width}: {path:?}"
+            );
 
-        let before = analyze(&tree);
-        let after = analyze(&reparsed);
-        let mut before_rules: Vec<String> = before.rules.iter().map(|r| r.signature()).collect();
-        let mut after_rules: Vec<String> = after.rules.iter().map(|r| r.signature()).collect();
-        before_rules.sort();
-        after_rules.sort();
-        assert_eq!(before_rules, after_rules, "rules changed: {path:?}");
+            let before = analyze(&tree);
+            let after = analyze(&reparsed);
+            let mut before_rules: Vec<String> =
+                before.rules.iter().map(|r| r.signature()).collect();
+            let mut after_rules: Vec<String> = after.rules.iter().map(|r| r.signature()).collect();
+            before_rules.sort();
+            after_rules.sort();
+            assert_eq!(
+                before_rules, after_rules,
+                "rules changed at width {width}: {path:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn midline_directive_atoms_stay_atoms() {
+    let source = fs::read_to_string(edge_dir().join("midline-directive-atom.sbpl")).unwrap();
+    for width in [20, 30, 100] {
+        let tree = sbpl::parse(&source);
+        let formatted = format(&tree, options_at(Style::Canonical, width));
+        let reparsed = sbpl::parse(&formatted);
+        assert!(
+            reparsed
+                .tokens()
+                .iter()
+                .all(|token| token.kind != sbpl::TokenKind::Directive),
+            "width {width}: a directive was introduced:\n{formatted}"
+        );
+        assert_eq!(
+            non_trivia(&tree),
+            non_trivia(&reparsed),
+            "width {width}: tokens changed"
+        );
     }
 }
 
@@ -107,6 +149,22 @@ fn crlf_survives_preserve_formatting() {
     let source = fs::read_to_string(edge_dir().join("crlf.sbpl")).unwrap();
     let formatted = format(&sbpl::parse(&source), options(Style::Preserve));
     assert_eq!(formatted.matches("\r\n").count(), 3);
+}
+
+#[test]
+fn depth_limited_input_is_left_alone() {
+    let source = format!("{}x{}\n", "(".repeat(300), ")".repeat(300));
+    let tree = sbpl::parse(&source);
+    assert!(tree.has_errors(), "expected a depth-limit diagnostic");
+    let first = format(&tree, options(Style::Canonical));
+    let second = format(&sbpl::parse(&first), options(Style::Canonical));
+    assert_eq!(first, second, "depth-limited formatting is not idempotent");
+    assert_eq!(first, source, "depth-limited input was rewritten");
+    assert_eq!(
+        non_trivia(&tree),
+        non_trivia(&sbpl::parse(&first)),
+        "depth-limited formatting changed tokens"
+    );
 }
 
 #[test]

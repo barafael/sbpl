@@ -66,6 +66,7 @@ impl<'a> Parser<'a> {
         }
         let full = Span::new(0, self.source.len());
         let mut root = SyntaxNode::new(NodeKind::Root, full);
+        root.closed = children.iter().all(|child| child.closed);
         root.children = children;
         root
     }
@@ -161,6 +162,7 @@ impl<'a> Parser<'a> {
 
         let mut children = Vec::new();
         let end;
+        let mut closed = true;
         loop {
             self.skip_trivia();
             match self.peek() {
@@ -172,6 +174,7 @@ impl<'a> Parser<'a> {
                         open.span,
                     ));
                     end = self.source.len();
+                    closed = false;
                     break;
                 }
                 Some(t) if t.kind.is_close() => {
@@ -188,6 +191,7 @@ impl<'a> Parser<'a> {
                             "closing delimiter does not match the opening delimiter",
                             t.span,
                         ));
+                        closed = false;
                     }
                     end = t.span.end;
                     break;
@@ -197,6 +201,9 @@ impl<'a> Parser<'a> {
         }
 
         let mut node = SyntaxNode::new(NodeKind::List(delimiter), Span::new(open.span.start, end));
+        // A list is only structurally complete when it and all its descendants
+        // are; otherwise an enclosing form must keep its original layout.
+        node.closed = closed && children.iter().all(|child| child.closed);
         node.children = children;
         node
     }
@@ -225,6 +232,7 @@ impl<'a> Parser<'a> {
             Delimiter::Bracket => NodeKind::List(Delimiter::Bracket),
         };
         node.children.push(SyntaxNode::new(NodeKind::Error, span));
+        node.closed = false;
         node
     }
 }

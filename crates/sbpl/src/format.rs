@@ -94,10 +94,7 @@ fn render(
     let source = tree.source();
     let pad = " ".repeat(indent);
 
-    if tree.has_comments(node.span)
-        || has_line_directive(tree, node.span)
-        || !well_formed(node, source)
-    {
+    if tree.has_comments(node.span) || has_line_directive(tree, node.span) || !well_formed(node) {
         return reindent(tree, node.span.start, node.span.end, indent, step);
     }
 
@@ -184,28 +181,42 @@ fn render(
 
 /// Preprocessor directives (`#if`, `#include`, …) are only lexed as single
 /// tokens at the start of a line. Moving one into an inline rendering would
-/// change tokenization, so any form containing one keeps its line layout.
+/// change tokenization, so any form containing one keeps its line layout. This
+/// includes `#`-words that are currently atoms because they are mid-line: after
+/// reflow they would land at column 0 and re-lex as directives.
 fn has_line_directive(tree: &SyntaxTree, span: Span) -> bool {
     let tokens = tree.tokens();
     let first = tokens.partition_point(|t| t.span.start < span.start);
     tokens[first..]
         .iter()
         .take_while(|t| t.span.start < span.end)
-        .any(|t| t.kind == TokenKind::Directive && t.span.text(tree.source()).starts_with('#'))
+        .any(|t| {
+            let text = t.span.text(tree.source());
+            match t.kind {
+                TokenKind::Directive => text.starts_with('#'),
+                TokenKind::Atom => atom_would_be_directive(text),
+                _ => false,
+            }
+        })
 }
 
-/// A list is only rendered structurally when its source actually closes with
-/// the matching delimiter. Fabricating a closer for malformed input would make
+fn atom_would_be_directive(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix('#') else {
+        return false;
+    };
+    let word: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
+    word.len() == rest.len() && crate::syntax::is_preprocessor_word(&word)
+}
+
+/// A list is only rendered structurally when the parser saw a matching closer.
+/// Fabricating a closer for malformed or depth-recovered input would make
 /// formatting non-idempotent.
-fn well_formed(node: &SyntaxNode, source: &str) -> bool {
+fn well_formed(node: &SyntaxNode) -> bool {
     match &node.kind {
-        NodeKind::List(delimiter) => {
-            let close = match delimiter {
-                crate::syntax::Delimiter::Paren => ')',
-                crate::syntax::Delimiter::Bracket => ']',
-            };
-            node.span.text(source).ends_with(close)
-        }
+        NodeKind::List(_) => node.closed,
         _ => true,
     }
 }
@@ -224,7 +235,7 @@ fn inline(node: &SyntaxNode, source: &str) -> Option<String> {
             Some(out)
         }
         NodeKind::List(delimiter) => {
-            if !well_formed(node, source) {
+            if !well_formed(node) {
                 return None;
             }
             let (open, close) = match delimiter {

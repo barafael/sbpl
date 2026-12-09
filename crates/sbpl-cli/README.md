@@ -83,7 +83,9 @@ sbpl explain --json profile.sb
 ```
 
 Summarizes version, completeness, rule/effect counts, defaults, operation
-families and dynamic constructs. JSON mode emits `sbpl.analyze/1`.
+families and dynamic constructs. Diagnostics include lexer/parser errors, and
+the command exits `1` when any error diagnostic is present. JSON mode emits
+`sbpl.analyze/1`.
 
 ### `batch`
 
@@ -95,7 +97,9 @@ sbpl batch --mode analyze --paths-from paths.txt
 
 Reads newline-delimited file paths and writes one NDJSON record per path. This
 avoids spawning one process per file in system tests. Paths that cannot be read
-produce an error record and a non-zero exit.
+produce an error record and a non-zero exit. Every mode reports lexer/parser
+diagnostics and exits `1` when a file has errors; `--mode lint` also exits `1`
+for warnings when `--deny-warnings` is set.
 
 ## Exit codes
 

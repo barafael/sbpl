@@ -13,7 +13,7 @@ use serde_json::{json, Map, Value as Json};
 use sbpl::diff::{diff, Privilege, RuleDiff};
 use sbpl::format::{format, FormatOptions, Style};
 use sbpl::lint::{lint, LintOptions};
-use sbpl::ops::{self, Effect, Family};
+use sbpl::ops::{self, Analysis, Effect, Family};
 use sbpl::syntax::{Diagnostic, Severity, Span, SyntaxNode, SyntaxTree};
 
 #[derive(Parser)]
@@ -335,9 +335,7 @@ fn lint_command(args: LintArgs) -> Result<u8, String> {
         let source = read_input(file)?;
         let tree = sbpl::parse(&source);
         let analysis = ops::analyze(&tree);
-        let mut diagnostics = tree.diagnostics.clone();
-        diagnostics.extend(lint(&tree, &analysis, options));
-        sort_diagnostics(&mut diagnostics);
+        let diagnostics = all_diagnostics(&tree, &analysis, options);
 
         if diagnostics.iter().any(|d| d.severity == Severity::Error)
             || (args.deny_warnings && diagnostics.iter().any(|d| d.severity == Severity::Warning))
@@ -540,7 +538,12 @@ fn explain_command(args: ExplainArgs) -> Result<u8, String> {
     let tree = sbpl::parse(&source);
     let analysis = ops::analyze(&tree);
     let lint_options = LintOptions::default();
-    let diagnostics = lint(&tree, &analysis, lint_options);
+    let diagnostics = all_diagnostics(&tree, &analysis, lint_options);
+    let status = if diagnostics.iter().any(|d| d.severity == Severity::Error) {
+        1
+    } else {
+        0
+    };
 
     let mut family_counts: Vec<(Family, usize)> = Vec::new();
     for family in [
@@ -640,7 +643,7 @@ fn explain_command(args: ExplainArgs) -> Result<u8, String> {
             print_diagnostics_text(&args.file, &source, &diagnostics);
         }
     }
-    Ok(0)
+    Ok(status)
 }
 
 // ---------------------------------------------------------------------------
@@ -696,7 +699,7 @@ fn batch_command(args: BatchArgs) -> Result<u8, String> {
                 "diagnostics": diagnostics_json(&source, &tree.diagnostics),
             }),
             BatchMode::Lint => {
-                let diagnostics = lint(
+                let diagnostics = all_diagnostics(
                     &tree,
                     &analysis,
                     LintOptions {
@@ -732,6 +735,9 @@ fn batch_command(args: BatchArgs) -> Result<u8, String> {
                 })
             }
         };
+        if tree.has_errors() {
+            status = 1;
+        }
         writeln!(out, "{record}").map_err(|err| err.to_string())?;
     }
     out.flush().map_err(|err| err.to_string())?;
@@ -777,6 +783,20 @@ fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
             .then(a.span.end.cmp(&b.span.end))
             .then(a.code.cmp(&b.code))
     });
+}
+
+/// Syntax diagnostics plus operation lints, deduplicated and sorted. Every
+/// command that reports diagnostics uses this so parse errors are never hidden.
+fn all_diagnostics(
+    tree: &SyntaxTree,
+    analysis: &Analysis,
+    options: LintOptions,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = tree.diagnostics.clone();
+    diagnostics.extend(lint(tree, analysis, options));
+    sort_diagnostics(&mut diagnostics);
+    diagnostics.dedup_by(|a, b| a.span == b.span && a.code == b.code && a.message == b.message);
+    diagnostics
 }
 
 fn print_diagnostics_text(path: &Path, source: &str, diagnostics: &[Diagnostic]) {

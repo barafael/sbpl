@@ -253,6 +253,42 @@ fn batch_emits_valid_ndjson() {
 }
 
 #[test]
+fn explain_reports_syntax_errors_and_exits_one() {
+    let path = edge("unclosed.sbpl");
+    let output = run(&["explain", path.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(stdout(&output).contains("parse.unclosed-list"));
+
+    let json_output = run(&["explain", "--json", path.to_str().unwrap()]);
+    let json = parse_json(&json_output);
+    assert!(json["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["code"] == "parse.unclosed-list"));
+}
+
+#[test]
+fn batch_reports_syntax_errors_in_every_mode() {
+    let path = edge("unclosed.sbpl");
+    let input = format!("{}\n", path.display());
+    for mode in ["parse", "lint", "analyze"] {
+        let output = run_with_stdin(&["batch", "--mode", mode], &input);
+        assert_eq!(output.status.code(), Some(1), "mode {mode}");
+        let text = stdout(&output);
+        let value: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+        assert!(
+            value["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["code"] == "parse.unclosed-list"),
+            "mode {mode}: {value}"
+        );
+    }
+}
+
+#[test]
 fn missing_file_is_an_io_error() {
     let output = run(&["parse", "/definitely/not/here.sbpl"]);
     assert_eq!(output.status.code(), Some(2));

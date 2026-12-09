@@ -150,14 +150,12 @@ fn census(options: &Options) -> ExitCode {
         total_bytes += source.len();
         let tree = sbpl::parse(&source);
         max_depth = max_depth.max(tree.depth());
-        let lexer_errors = tree
+        lex_errors += tree
             .diagnostics
             .iter()
-            .filter(|d| d.code == sbpl::DiagnosticCode::UnterminatedString)
+            .filter(|d| d.code.as_str().starts_with("lex."))
             .count();
-        lex_errors += lexer_errors;
-        let errors = tree.errors().count();
-        if errors > 0 {
+        if tree.has_errors() {
             parse_errors += 1;
         }
         let analysis = ops::analyze(&tree);
@@ -190,8 +188,8 @@ fn census(options: &Options) -> ExitCode {
     println!("distinct filters: {}", filters.len());
     println!("distinct modifiers: {}", modifiers.len());
     println!("versions: {versions:?}");
-    println!("files with parse errors: {parse_errors}");
-    println!("lexer errors: {lex_errors}");
+    println!("files with any error diagnostic: {parse_errors}");
+    println!("lexer diagnostics: {lex_errors}");
     println!("non-utf8 files: {non_utf8}");
     println!("files with dynamic constructs: {dynamic_files}");
     println!("max depth: {max_depth}");

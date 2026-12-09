@@ -9,7 +9,7 @@ let source = std::fs::read_to_string("profile.sb")?;
 let tree = parse(&source);
 
 // 1. Lossless syntax.
-assert_eq!(tree.print(), source);
+assert_eq!(tree.to_string(), source);
 for diagnostic in &tree.diagnostics {
     eprintln!("{} at {:?}", diagnostic.message, diagnostic.span);
 }
@@ -42,7 +42,7 @@ let canonical = format(&tree, FormatOptions { style: Style::Canonical, indent: 2
 * **Total lexer/parser.** Any UTF-8 input is accepted; malformed input yields
   diagnostics and error nodes, not panics.
 * **Byte-for-byte round-trip.** Every byte is in exactly one token and
-  `SyntaxTree::print()` concatenates tokens.
+  `SyntaxTree`'s `Display` (`to_string()`) concatenates tokens.
 * **No evaluation.** `(param …)`, `(string-append …)`, `(import …)`, `define`,
   `lambda`, `let`, conditionals and macros are recorded as dynamic. Analysis is
   then explicitly marked incomplete.

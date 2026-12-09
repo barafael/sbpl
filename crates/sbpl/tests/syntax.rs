@@ -20,7 +20,7 @@ fn every_edge_fixture_roundtrips_and_covers_every_byte() {
         }
         let source = fs::read_to_string(&path).unwrap();
         let tree = sbpl::parse(&source);
-        assert_eq!(tree.print(), source, "print differs for {path:?}");
+        assert_eq!(tree.to_string(), source, "to_string differs for {path:?}");
 
         let mut cursor = 0;
         for token in tree.tokens() {
@@ -79,7 +79,7 @@ fn brackets_are_structural() {
 fn quote_forms_and_datum_comments_are_preserved() {
     let source = "'a `(b ,c ,@d) #;ignored #\\a #t";
     let tree = sbpl::parse(source);
-    assert_eq!(tree.print(), source);
+    assert_eq!(tree.to_string(), source);
     let kinds: Vec<NodeKind> = tree
         .root
         .children
@@ -105,7 +105,7 @@ fn unclosed_input_is_diagnosed_not_fatal() {
         .diagnostics
         .iter()
         .any(|d| d.code == DiagnosticCode::UnclosedList));
-    assert_eq!(tree.print(), source);
+    assert_eq!(tree.to_string(), source);
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn unterminated_string_becomes_error_token() {
         .iter()
         .any(|d| d.code == DiagnosticCode::UnterminatedString));
     assert!(tree.tokens().iter().any(|t| t.kind == TokenKind::Error));
-    assert_eq!(tree.print(), source);
+    assert_eq!(tree.to_string(), source);
 }
 
 #[test]
@@ -125,14 +125,14 @@ fn empty_input_is_valid() {
     let tree = sbpl::parse("");
     assert!(tree.root.children.is_empty());
     assert!(tree.diagnostics.is_empty());
-    assert_eq!(tree.print(), "");
+    assert_eq!(tree.to_string(), "");
 }
 
 #[test]
 fn crlf_is_preserved() {
     let source = edge("crlf.sbpl");
     let tree = sbpl::parse(&source);
-    assert_eq!(tree.print(), source);
+    assert_eq!(tree.to_string(), source);
     assert!(source.contains("\r\n"));
 }
 
@@ -151,7 +151,7 @@ fn deep_nesting_is_bounded() {
         .diagnostics
         .iter()
         .any(|d| d.code == DiagnosticCode::DepthLimit));
-    assert_eq!(tree.print(), source);
+    assert_eq!(tree.to_string(), source);
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn prefix_without_datum_at_eof_is_diagnosed() {
             "{source:?}: {:?}",
             tree.diagnostics
         );
-        assert_eq!(tree.print(), source, "lossless: {source:?}");
+        assert_eq!(tree.to_string(), source, "lossless: {source:?}");
     }
 }
 

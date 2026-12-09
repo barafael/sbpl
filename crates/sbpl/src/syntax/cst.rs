@@ -171,11 +171,6 @@ impl SyntaxTree {
         &self.source
     }
 
-    /// The lossless guarantee: exactly the bytes that were parsed.
-    pub fn print(&self) -> &str {
-        &self.source
-    }
-
     pub fn into_source(self) -> String {
         self.source
     }
@@ -220,4 +215,17 @@ impl SyntaxTree {
 /// Token-level view used by `sbpl parse --tokens`.
 pub fn describe_token(kind: TokenKind) -> &'static str {
     kind.as_str()
+}
+
+/// Writes the concatenated text of every token. Because the token stream
+/// covers every byte, this reproduces exactly the bytes that were parsed (the
+/// lossless guarantee); `tree.to_string() == source` checks the token stream,
+/// not just the stored copy. Use [`SyntaxTree::source`] for a borrowed `&str`.
+impl core::fmt::Display for SyntaxTree {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for token in &self.tokens {
+            f.write_str(token.text(&self.source))?;
+        }
+        Ok(())
+    }
 }

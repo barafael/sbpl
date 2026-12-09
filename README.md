@@ -7,7 +7,7 @@ The project has two layers and one rule: **never invent semantics**.
 
 * **Syntax layer** — a total, lossless lexer and concrete syntax tree. Any
   string parses without panicking, every byte belongs to exactly one token, and
-  `tree.print()` reproduces the input exactly.
+  `tree.to_string()` reproduces the input exactly.
 * **Operations layer** — typed rules (`allow` / `deny` / `delegate`), operations,
   filters and `(with …)` modifiers, plus analysis, linting, formatting and
   structural diffing. It never evaluates Scheme and marks profiles with
@@ -42,7 +42,7 @@ let source = r#"
 "#;
 
 let tree = parse(source);
-assert_eq!(tree.print(), source);          // lossless
+assert_eq!(tree.to_string(), source);          // lossless
 assert!(!tree.has_errors());
 
 let analysis = ops::analyze(&tree);
@@ -112,7 +112,7 @@ stdin; a path of `-` also means stdin.
   quote markers, datum comments and directives;
 * non-fatal `Diagnostic`s for malformed input.
 
-`tree.print()` concatenates token text, so round-tripping is independent of
+`tree.to_string()` concatenates token text, so round-tripping is independent of
 tree shape. Error recovery produces `Error` nodes instead of failing, which is
 why the corpus can be parsed exhaustively even though a few extracted files are
 intentionally invalid.
@@ -188,7 +188,7 @@ SBPL_CORPUS_DIR=/home/rafael/sbpl-corpus/files cargo test -p sbpl --test corpus
 `xtask check-corpus` verifies, for every file:
 
 1. the token stream covers each byte exactly once;
-2. `print()` is byte-identical;
+2. `to_string()` is byte-identical;
 3. analysis never panics;
 4. `canonical` and `preserve` are idempotent;
 5. formatting preserves the non-trivia token sequence and the rule set.

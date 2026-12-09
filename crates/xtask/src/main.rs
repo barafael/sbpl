@@ -260,8 +260,8 @@ fn check_corpus(options: &Options) -> ExitCode {
                 source.len()
             ));
         }
-        if tree.print() != source {
-            failures.push(format!("{display}: print() is not byte-identical"));
+        if tree.to_string() != source {
+            failures.push(format!("{display}: to_string() is not byte-identical"));
         }
         lex_errors += tree.diagnostics.len();
         if tree.has_errors() {

@@ -44,7 +44,7 @@ fn corpus_lite_roundtrips_and_formats_idempotently() {
         let bytes = fs::read(path).unwrap();
         let source = String::from_utf8(bytes).unwrap();
         let tree = sbpl::parse(&source);
-        assert_eq!(tree.print(), source, "{path:?}");
+        assert_eq!(tree.to_string(), source, "{path:?}");
 
         let first = format(&tree, options);
         let second = format(&sbpl::parse(&first), options);
@@ -104,7 +104,7 @@ fn full_corpus_when_configured() {
             continue;
         };
         let tree = sbpl::parse(&source);
-        assert_eq!(tree.print(), source, "{path:?}");
+        assert_eq!(tree.to_string(), source, "{path:?}");
         let canonical = format(&tree, options);
         let again = format(&sbpl::parse(&canonical), options);
         assert_eq!(again, canonical, "fmt not idempotent: {path:?}");

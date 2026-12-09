@@ -74,7 +74,15 @@ impl<'a> Parser<'a> {
     fn parse_node(&mut self, depth: usize) -> SyntaxNode {
         self.skip_trivia();
         let Some(token) = self.peek() else {
+            // Reached only after a prefix (quote, unquote, `#;`) that has no
+            // datum to apply to; the root and list loops check for EOF first.
             let at = self.source.len();
+            self.diagnostics.push(Diagnostic::new(
+                Severity::Error,
+                DiagnosticCode::UnexpectedEof,
+                "unexpected end of input",
+                Span::empty(at),
+            ));
             return SyntaxNode::new(NodeKind::Error, Span::empty(at));
         };
         match token.kind {

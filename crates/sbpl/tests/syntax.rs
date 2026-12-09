@@ -153,3 +153,33 @@ fn deep_nesting_is_bounded() {
         .any(|d| d.code == DiagnosticCode::DepthLimit));
     assert_eq!(tree.print(), source);
 }
+
+#[test]
+fn prefix_without_datum_at_eof_is_diagnosed() {
+    for source in ["'", "'\n", "`", ",", ",@", "#;", "#;\n", "(a '"] {
+        let tree = sbpl::parse(source);
+        assert!(tree.has_errors(), "{source:?}");
+        assert!(
+            tree.diagnostics
+                .iter()
+                .any(|d| d.code == DiagnosticCode::UnexpectedEof),
+            "{source:?}: {:?}",
+            tree.diagnostics
+        );
+        assert_eq!(tree.print(), source, "lossless: {source:?}");
+    }
+}
+
+#[test]
+fn complete_input_has_no_unexpected_eof() {
+    for source in ["", "'a", "#;(x) (y)", "(a ',b)"] {
+        let tree = sbpl::parse(source);
+        assert!(
+            !tree
+                .diagnostics
+                .iter()
+                .any(|d| d.code == DiagnosticCode::UnexpectedEof),
+            "{source:?}"
+        );
+    }
+}

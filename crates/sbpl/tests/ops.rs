@@ -1,3 +1,4 @@
+use sbpl::ops::registry::ArgKind;
 use sbpl::ops::{
     analyze, decode_plain_body, decode_regex_body, quote, quote_regex, try_quote, DynamicKind,
     Effect, Family, ValueKind,
@@ -161,6 +162,16 @@ fn registry_contains_corpus_operations() {
             "missing operation {name}"
         );
     }
+    assert_eq!(
+        sbpl::ops::registry::lookup_filter("target").unwrap().kind,
+        ArgKind::Int
+    );
+    assert_eq!(
+        sbpl::ops::registry::lookup_filter("vnode-type")
+            .unwrap()
+            .kind,
+        ArgKind::String
+    );
     assert_eq!(sbpl::ops::registry::family_of("file-read*"), Family::File);
     assert_eq!(sbpl::ops::registry::family_of("mach-lookup"), Family::Mach);
     assert_eq!(

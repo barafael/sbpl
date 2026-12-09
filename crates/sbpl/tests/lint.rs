@@ -59,6 +59,19 @@ fn paths_are_checked() {
 }
 
 #[test]
+fn value_arguments_are_not_treated_as_paths() {
+    let codes = codes(
+        "(deny default)
+         (allow signal (target same-sandbox))
+         (allow file-read* (vnode-type DIRECTORY))",
+    );
+    assert!(
+        !codes.contains(&DiagnosticCode::RelativePath),
+        "non-path arguments were flagged: {codes:?}"
+    );
+}
+
+#[test]
 fn no_sandbox_is_flagged() {
     let codes = codes("(deny default) (allow (with no-sandbox) file-read*)");
     assert!(codes.contains(&DiagnosticCode::NoSandboxModifier));

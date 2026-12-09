@@ -127,8 +127,6 @@ pub fn is_path_filter(name: &str) -> bool {
             | "home-literal"
             | "home-subpath"
             | "process-path"
-            | "target"
-            | "vnode-type"
     )
 }
 

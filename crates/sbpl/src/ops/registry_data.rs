@@ -2133,7 +2133,7 @@ pub static FILTERS: &[FilterInfo] = &[
     FilterInfo {
         name: "target",
         observed: 2416,
-        kind: ArgKind::Path,
+        kind: ArgKind::Int,
     },
     FilterInfo {
         name: "target-signing-identifier",
@@ -2158,7 +2158,7 @@ pub static FILTERS: &[FilterInfo] = &[
     FilterInfo {
         name: "vnode-type",
         observed: 97103,
-        kind: ArgKind::Path,
+        kind: ArgKind::String,
     },
     FilterInfo {
         name: "well-known-system-group-container-literal",

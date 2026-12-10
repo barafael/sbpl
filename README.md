@@ -219,6 +219,10 @@ scripts/test-playground.sh
 
 # Everything above that runs without the corpus
 scripts/ci.sh
+
+# Mutation testing: which changes to the library would no test notice?
+# Copies the tree into $TMPDIR, so point that at a disk rather than a tmpfs
+cargo mutants -p sbpl --test-package sbpl,sbpl-check,sbpl-cli -j 2
 ```
 
 Test layers, from small to large:
@@ -226,6 +230,9 @@ Test layers, from small to large:
 * unit and integration tests per crate (`cargo test --workspace`);
 * `fixtures/fuzz/`: every minimised fuzz failure, checked against every
   invariant by `crates/sbpl-check/tests/regressions.rs`;
+* property tests over generated profiles (`crates/sbpl-check/tests/properties.rs`,
+  `wasm/tests/properties.rs`): what a profile means has to survive printing,
+  parsing, formatting and diffing (`PROPTEST_CASES=20000` digs deeper);
 * CLI transcripts: every subcommand on every edge fixture
   (`crates/sbpl-cli/tests/golden/`; `SBPL_BLESS=1` regenerates them);
 * `wasm/tests/exports.rs`: every playground view on every example and

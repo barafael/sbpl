@@ -51,7 +51,7 @@ module. `.github/workflows/pages.yml` builds, tests and deploys it.
 
 ```toml
 [dependencies]
-sbpl = { path = "crates/sbpl" }
+sbpl = "0.1"
 ```
 
 ```rust
@@ -91,7 +91,7 @@ cargo build -p sbpl --no-default-features --features serde
 ## Quick start (CLI)
 
 ```sh
-cargo install --path crates/sbpl-cli
+cargo install sbpl-cli
 ```
 
 ```sh

@@ -5,7 +5,7 @@ stdin (`-`), and every machine-readable mode emits a stable JSON envelope with
 a `schema` field.
 
 ```sh
-cargo install --path crates/sbpl-cli
+cargo install sbpl-cli
 ```
 
 ## Commands

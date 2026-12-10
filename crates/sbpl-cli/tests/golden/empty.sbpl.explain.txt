@@ -1,5 +1,5 @@
 $ sbpl explain --json empty.sbpl
 exit: 0
 --- stdout
-{"allow":0,"complete":true,"defaults":{"allow":false,"deny":false},"delegate":0,"deny":0,"diagnostics":[{"code":"lint.empty-profile","column":1,"end":0,"line":1,"message":"no allow/deny/delegate rules found","severity":"info","start":0}],"dynamics":[],"families":[],"operations":0,"path":"empty.sbpl","rules":0,"sbpl_version":null,"schema":"sbpl.analyze/1","version":"0.1.0"}
+{"allow":0,"complete":true,"defaults":{"allow":false,"deny":false},"delegate":0,"deny":0,"diagnostics":[{"code":"lint.empty-profile","column":1,"end":0,"line":1,"message":"no allow/deny/delegate rules found","severity":"info","start":0}],"dynamics":[],"families":[],"operations":0,"path":"empty.sbpl","rules":0,"sbpl_version":null,"schema":"sbpl.analyze/1","version":"0.1.1"}
 --- stderr

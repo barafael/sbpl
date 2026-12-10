@@ -1,5 +1,5 @@
 $ sbpl lint --format json brackets.sbpl
 exit: 0
 --- stdout
-{"files":[{"complete":true,"diagnostics":[{"code":"lint.unsupported-marker","column":40,"end":112,"line":5,"message":"profile contains an `[UNSUPPORTED]` extraction marker","severity":"info","start":101},{"code":"ops.unknown-filter","column":3,"end":173,"line":7,"message":"unknown filter `IOPlatformExpertDevice`","severity":"warning","start":149}],"path":"brackets.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.0"}
+{"files":[{"complete":true,"diagnostics":[{"code":"lint.unsupported-marker","column":40,"end":112,"line":5,"message":"profile contains an `[UNSUPPORTED]` extraction marker","severity":"info","start":101},{"code":"ops.unknown-filter","column":3,"end":173,"line":7,"message":"unknown filter `IOPlatformExpertDevice`","severity":"warning","start":149}],"path":"brackets.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.1"}
 --- stderr

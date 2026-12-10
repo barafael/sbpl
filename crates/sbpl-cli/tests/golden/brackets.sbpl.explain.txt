@@ -1,5 +1,5 @@
 $ sbpl explain --json brackets.sbpl
 exit: 0
 --- stdout
-{"allow":2,"complete":true,"defaults":{"allow":false,"deny":true},"delegate":0,"deny":1,"diagnostics":[{"code":"lint.unsupported-marker","column":40,"end":112,"line":5,"message":"profile contains an `[UNSUPPORTED]` extraction marker","severity":"info","start":101},{"code":"ops.unknown-filter","column":3,"end":173,"line":7,"message":"unknown filter `IOPlatformExpertDevice`","severity":"warning","start":149}],"dynamics":[],"families":[{"family":"iokit","operations":1},{"family":"system","operations":1}],"operations":2,"path":"brackets.sbpl","rules":3,"sbpl_version":"1","schema":"sbpl.analyze/1","version":"0.1.0"}
+{"allow":2,"complete":true,"defaults":{"allow":false,"deny":true},"delegate":0,"deny":1,"diagnostics":[{"code":"lint.unsupported-marker","column":40,"end":112,"line":5,"message":"profile contains an `[UNSUPPORTED]` extraction marker","severity":"info","start":101},{"code":"ops.unknown-filter","column":3,"end":173,"line":7,"message":"unknown filter `IOPlatformExpertDevice`","severity":"warning","start":149}],"dynamics":[],"families":[{"family":"iokit","operations":1},{"family":"system","operations":1}],"operations":2,"path":"brackets.sbpl","rules":3,"sbpl_version":"1","schema":"sbpl.analyze/1","version":"0.1.1"}
 --- stderr

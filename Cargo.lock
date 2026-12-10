@@ -272,7 +272,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "sbpl"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "strum",
@@ -281,7 +281,7 @@ dependencies = [
 
 [[package]]
 name = "sbpl-check"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proptest",
  "sbpl",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "sbpl-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "sbpl",
@@ -447,7 +447,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "sbpl",

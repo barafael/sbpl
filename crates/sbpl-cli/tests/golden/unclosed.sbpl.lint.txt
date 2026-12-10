@@ -1,5 +1,5 @@
 $ sbpl lint --format json unclosed.sbpl
 exit: 1
 --- stdout
-{"files":[{"complete":true,"diagnostics":[{"code":"parse.unclosed-list","column":1,"end":28,"line":3,"message":"unclosed list at end of input","severity":"error","start":27},{"code":"parse.unclosed-list","column":3,"end":48,"line":4,"message":"unclosed list at end of input","severity":"error","start":47},{"code":"lex.unterminated-string","column":12,"end":67,"line":4,"message":"unterminated string literal","severity":"error","start":56}],"path":"unclosed.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.0"}
+{"files":[{"complete":true,"diagnostics":[{"code":"parse.unclosed-list","column":1,"end":28,"line":3,"message":"unclosed list at end of input","severity":"error","start":27},{"code":"parse.unclosed-list","column":3,"end":48,"line":4,"message":"unclosed list at end of input","severity":"error","start":47},{"code":"lex.unterminated-string","column":12,"end":67,"line":4,"message":"unterminated string literal","severity":"error","start":56}],"path":"unclosed.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.1"}
 --- stderr

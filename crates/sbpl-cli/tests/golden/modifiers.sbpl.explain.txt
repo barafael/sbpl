@@ -1,5 +1,5 @@
 $ sbpl explain --json modifiers.sbpl
 exit: 0
 --- stdout
-{"allow":3,"complete":true,"defaults":{"allow":true,"deny":false},"delegate":1,"deny":1,"diagnostics":[{"code":"lint.no-sandbox","column":7,"end":168,"line":5,"message":"`(with no-sandbox)` disables the sandbox","severity":"warning","start":151}],"dynamics":[],"families":[{"family":"file","operations":4}],"operations":4,"path":"modifiers.sbpl","rules":5,"sbpl_version":"2","schema":"sbpl.analyze/1","version":"0.1.0"}
+{"allow":3,"complete":true,"defaults":{"allow":true,"deny":false},"delegate":1,"deny":1,"diagnostics":[{"code":"lint.no-sandbox","column":7,"end":168,"line":5,"message":"`(with no-sandbox)` disables the sandbox","severity":"warning","start":151}],"dynamics":[],"families":[{"family":"file","operations":4}],"operations":4,"path":"modifiers.sbpl","rules":5,"sbpl_version":"2","schema":"sbpl.analyze/1","version":"0.1.1"}
 --- stderr

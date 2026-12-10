@@ -19,11 +19,33 @@ sbpl/
 ├── crates/
 │   ├── sbpl/        library: lexer, CST, parser, ops, lint, format, diff
 │   ├── sbpl-cli/    binary `sbpl`
-│   └── xtask/       corpus census, validation and registry mining
-├── fixtures/        hand-written edge cases + license-clean corpus subset
+│   ├── sbpl-check/  invariant checks, mutation fuzzing, shrinking (tests)
+│   └── xtask/       corpus census, validation, registry mining, fuzzing
+├── wasm/            WebAssembly bindings for the playground
+├── www/             the playground page and its tests
+├── fixtures/        edge cases, fuzz regressions, license-clean corpus subset
 ├── docs/            reference grammar and notes
-└── scripts/         CI helper
+└── scripts/         CI and playground helpers
 ```
+
+## Playground
+
+`www/` is a static page over the library compiled to WebAssembly. Paste or
+pick a profile and see its diagnostics with squiggles, the rules and a
+per-family permission map, the lossless syntax tree, formatter output (with
+its invariants checked live), a rule-level diff with privilege direction, a
+"would this be allowed?" probe, string quoting, the mined registry, and an
+in-browser mutation fuzzer running in a worker. The URL hash holds the
+profile, so a link reproduces what you see.
+
+```sh
+scripts/build-playground.sh        # wasm32 build + wasm-bindgen into www/pkg
+python3 -m http.server -d www      # any static server; open localhost:8000
+```
+
+The build needs the `wasm32-unknown-unknown` target and `wasm-bindgen-cli` at
+the version `wasm/Cargo.toml` pins; `wasm-opt`, when installed, shrinks the
+module. `.github/workflows/pages.yml` builds, tests and deploys it.
 
 ## Quick start (library)
 
@@ -185,7 +207,31 @@ cargo run -p xtask -- check-corpus --skip-fmt   # faster, syntax only
 
 # Full-corpus test, gated by an environment variable
 SBPL_CORPUS_DIR=/home/rafael/sbpl-corpus/files cargo test -p sbpl --test corpus
+
+# Mutation fuzzing (sbpl-check): lossless, idempotent, token- and
+# rule-preserving under every formatter setting; --save shrinks failures
+cargo run --release -p xtask -- fuzz --seed 7 --cases 2000 --save fixtures/fuzz
+
+# The playground: wasm crate tests, build, Node tests, headless Chromium
+scripts/test-playground.sh
+
+# Everything above that runs without the corpus
+scripts/ci.sh
 ```
+
+Test layers, from small to large:
+
+* unit and integration tests per crate (`cargo test --workspace`);
+* `fixtures/fuzz/`: every minimised fuzz failure, checked against every
+  invariant by `crates/sbpl-check/tests/regressions.rs`;
+* CLI transcripts: every subcommand on every edge fixture
+  (`crates/sbpl-cli/tests/golden/`; `SBPL_BLESS=1` regenerates them);
+* `wasm/tests/exports.rs`: every playground view on every example and
+  fixture, as the JSON the page reads;
+* `www/tests/*.test.mjs` (`node --test`): page helpers and the shipped
+  module;
+* `www/tests/e2e.mjs`: browser scenarios over the DevTools protocol, with no
+  dependencies (`SBPL_E2E_SHOTS=DIR` saves a screenshot per scenario).
 
 `xtask check-corpus` verifies, for every file:
 

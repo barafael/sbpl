@@ -1,0 +1,5 @@
+$ sbpl explain --json unbalanced.sbpl
+exit: 1
+--- stdout
+{"allow":1,"complete":true,"defaults":{"allow":false,"deny":true},"delegate":0,"deny":1,"diagnostics":[{"code":"parse.unexpected-close","column":32,"end":59,"line":3,"message":"closing delimiter does not match the opening delimiter","severity":"error","start":58},{"code":"parse.unexpected-close","column":33,"end":60,"line":3,"message":"closing delimiter does not match the opening delimiter","severity":"error","start":59},{"code":"parse.unexpected-close","column":1,"end":62,"line":4,"message":"unexpected closing delimiter","severity":"error","start":61}],"dynamics":[],"families":[{"family":"file","operations":1}],"operations":1,"path":"unbalanced.sbpl","rules":2,"sbpl_version":"1","schema":"sbpl.analyze/1","version":"0.1.0"}
+--- stderr

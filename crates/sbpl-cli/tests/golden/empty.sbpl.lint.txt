@@ -1,0 +1,5 @@
+$ sbpl lint --format json empty.sbpl
+exit: 0
+--- stdout
+{"files":[{"complete":true,"diagnostics":[{"code":"lint.empty-profile","column":1,"end":0,"line":1,"message":"no allow/deny/delegate rules found","severity":"info","start":0}],"path":"empty.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.0"}
+--- stderr

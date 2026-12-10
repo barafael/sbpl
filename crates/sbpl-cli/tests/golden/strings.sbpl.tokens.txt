@@ -1,0 +1,80 @@
+$ sbpl parse --tokens strings.sbpl
+exit: 0
+--- stdout
+open-paren	0	1	(
+atom	1	8	version
+whitespace	8	9	 
+atom	9	10	1
+close-paren	10	11	)
+whitespace	11	12	
+
+open-paren	12	13	(
+atom	13	17	deny
+whitespace	17	18	 
+atom	18	25	default
+close-paren	25	26	)
+whitespace	26	27	
+
+open-paren	27	28	(
+atom	28	33	allow
+whitespace	33	34	 
+atom	34	44	file-read*
+whitespace	44	47	
+  
+open-paren	47	48	(
+atom	48	55	literal
+whitespace	55	56	 
+string	56	77	"/a path with spaces"
+close-paren	77	78	)
+whitespace	78	81	
+  
+open-paren	81	82	(
+atom	82	89	literal
+whitespace	89	90	 
+string	90	106	"/quote\"inside"
+close-paren	106	107	)
+whitespace	107	110	
+  
+open-paren	110	111	(
+atom	111	118	literal
+whitespace	118	119	 
+string	119	133	"/back\\slash"
+close-paren	133	134	)
+whitespace	134	137	
+  
+open-paren	137	138	(
+atom	138	145	literal
+whitespace	145	146	 
+string	146	158	"/tab\there"
+close-paren	158	159	)
+whitespace	159	162	
+  
+open-paren	162	163	(
+atom	163	168	regex
+whitespace	168	169	 
+regex	169	222	#"^/private/var/folders/[^/]+/C/[^/]+/com\.apple\.x$"
+close-paren	222	223	)
+whitespace	223	226	
+  
+open-paren	226	227	(
+atom	227	241	subpath-prefix
+whitespace	241	242	 
+regex	242	276	#"/System/Library/[A-Za-z0-9_.-]+"
+close-paren	276	277	)
+close-paren	277	278	)
+whitespace	278	279	
+
+open-paren	279	280	(
+atom	280	285	allow
+whitespace	285	286	 
+atom	286	301	file-write-data
+whitespace	301	302	 
+open-paren	302	303	(
+atom	303	310	literal
+whitespace	310	311	 
+string	311	327	"/tmp/ünïcode"
+close-paren	327	328	)
+close-paren	328	329	)
+whitespace	329	330	
+
+--- stderr

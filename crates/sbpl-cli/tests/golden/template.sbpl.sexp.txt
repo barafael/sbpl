@@ -1,0 +1,5 @@
+$ sbpl parse --sexp template.sbpl
+exit: 0
+--- stdout
+(root (directive "#include \"common.sb\"") (directive "#define CLIENT_NAME com.example.client") (directive "#if ENABLE(EXTRA_RULES) && !DISABLE(CLIENT_NAME)") (list (atom "allow") (atom "file-read-data") (list (atom "literal") (string "\"{{CLIENT_PATH}}/data\""))) (directive "{% for dir in path %}") (list (atom "allow") (atom "file-read*") (list (atom "subpath") (string "\"{{dir}}\""))) (directive "{% endfor %}") (directive "#else") (list (atom "deny") (atom "file-read*") (list (atom "subpath") (string "\"/private\""))) (directive "#endif") (list (atom "allow") (atom "mach-lookup") (list (atom "global-name") (string "\"{{BUNDLE_ID}}.service\""))))
+--- stderr

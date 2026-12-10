@@ -1,0 +1,5 @@
+$ sbpl explain --json unclosed.sbpl
+exit: 1
+--- stdout
+{"allow":1,"complete":true,"defaults":{"allow":false,"deny":true},"delegate":0,"deny":1,"diagnostics":[{"code":"parse.unclosed-list","column":1,"end":28,"line":3,"message":"unclosed list at end of input","severity":"error","start":27},{"code":"parse.unclosed-list","column":3,"end":48,"line":4,"message":"unclosed list at end of input","severity":"error","start":47},{"code":"lex.unterminated-string","column":12,"end":67,"line":4,"message":"unterminated string literal","severity":"error","start":56}],"dynamics":[],"families":[{"family":"file","operations":1}],"operations":1,"path":"unclosed.sbpl","rules":2,"sbpl_version":"1","schema":"sbpl.analyze/1","version":"0.1.0"}
+--- stderr

@@ -1,0 +1,71 @@
+$ sbpl parse --tokens paths.sbpl
+exit: 0
+--- stdout
+open-paren	0	1	(
+atom	1	8	version
+whitespace	8	9	 
+atom	9	10	1
+close-paren	10	11	)
+whitespace	11	12	
+
+open-paren	12	13	(
+atom	13	17	deny
+whitespace	17	18	 
+atom	18	25	default
+close-paren	25	26	)
+whitespace	26	27	
+
+open-paren	27	28	(
+atom	28	33	allow
+whitespace	33	34	 
+atom	34	44	file-read*
+whitespace	44	45	 
+open-paren	45	46	(
+atom	46	53	literal
+whitespace	53	54	 
+string	54	69	"relative/path"
+close-paren	69	70	)
+close-paren	70	71	)
+whitespace	71	72	
+
+open-paren	72	73	(
+atom	73	78	allow
+whitespace	78	79	 
+atom	79	89	file-read*
+whitespace	89	90	 
+open-paren	90	91	(
+atom	91	98	subpath
+whitespace	98	99	 
+string	99	117	"~/Library/Caches"
+close-paren	117	118	)
+close-paren	118	119	)
+whitespace	119	120	
+
+open-paren	120	121	(
+atom	121	126	allow
+whitespace	126	127	 
+atom	127	137	file-read*
+whitespace	137	138	 
+open-paren	138	139	(
+atom	139	146	subpath
+whitespace	146	147	 
+string	147	162	"$HOME/Library"
+close-paren	162	163	)
+close-paren	163	164	)
+whitespace	164	165	
+
+open-paren	165	166	(
+atom	166	171	allow
+whitespace	171	172	 
+atom	172	183	file-write*
+whitespace	183	186	
+  
+open-paren	186	187	(
+atom	187	194	literal
+whitespace	194	195	 
+string	195	204	"/tmp/ok"
+close-paren	204	205	)
+close-paren	205	206	)
+whitespace	206	207	
+
+--- stderr

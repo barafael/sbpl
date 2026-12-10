@@ -1,0 +1,23 @@
+$ sbpl fmt --style canonical --width 60 quotes.sbpl
+exit: 0
+--- stdout
+(version 1)
+
+(deny default)
+
+'quoted
+
+`(quasiquoted ,value ,@rest)
+
+#\a
+
+#\(
+
+#t
+
+#f
+
+#;ignored-datum
+
+(allow file-read* (literal "/kept"))
+--- stderr

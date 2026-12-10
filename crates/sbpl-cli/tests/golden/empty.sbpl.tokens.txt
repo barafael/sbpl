@@ -1,0 +1,4 @@
+$ sbpl parse --tokens empty.sbpl
+exit: 0
+--- stdout
+--- stderr

@@ -1,0 +1,104 @@
+$ sbpl parse --tokens dynamic.sbpl
+exit: 0
+--- stdout
+open-paren	0	1	(
+atom	1	8	version
+whitespace	8	9	 
+atom	9	10	1
+close-paren	10	11	)
+whitespace	11	12	
+
+open-paren	12	13	(
+atom	13	19	import
+whitespace	19	20	 
+string	20	29	"base.sb"
+close-paren	29	30	)
+whitespace	30	31	
+
+open-paren	31	32	(
+atom	32	38	define
+whitespace	38	39	 
+atom	39	43	home
+whitespace	43	44	 
+open-paren	44	45	(
+atom	45	50	param
+whitespace	50	51	 
+string	51	57	"HOME"
+close-paren	57	58	)
+close-paren	58	59	)
+whitespace	59	60	
+
+open-paren	60	61	(
+atom	61	67	define
+whitespace	67	68	 
+open-paren	68	69	(
+atom	69	78	read-path
+whitespace	78	79	 
+atom	79	85	suffix
+close-paren	85	86	)
+whitespace	86	89	
+  
+open-paren	89	90	(
+atom	90	103	string-append
+whitespace	103	104	 
+atom	104	108	home
+whitespace	108	109	 
+string	109	112	"/"
+whitespace	112	113	 
+atom	113	119	suffix
+close-paren	119	120	)
+close-paren	120	121	)
+whitespace	121	122	
+
+open-paren	122	123	(
+atom	123	126	let
+whitespace	126	127	 
+open-paren	127	128	(
+open-paren	128	129	(
+atom	129	134	cache
+whitespace	134	135	 
+open-paren	135	136	(
+atom	136	141	param
+whitespace	141	142	 
+string	142	153	"CACHE_DIR"
+close-paren	153	154	)
+close-paren	154	155	)
+close-paren	155	156	)
+whitespace	156	159	
+  
+open-paren	159	160	(
+atom	160	165	allow
+whitespace	165	166	 
+atom	166	176	file-read*
+whitespace	176	177	 
+open-paren	177	178	(
+atom	178	185	subpath
+whitespace	185	186	 
+atom	186	191	cache
+close-paren	191	192	)
+close-paren	192	193	)
+close-paren	193	194	)
+whitespace	194	195	
+
+open-paren	195	196	(
+atom	196	202	lambda
+whitespace	202	203	 
+open-paren	203	204	(
+atom	204	208	path
+close-paren	208	209	)
+whitespace	209	210	 
+open-paren	210	211	(
+atom	211	216	allow
+whitespace	216	217	 
+atom	217	227	file-read*
+whitespace	227	228	 
+open-paren	228	229	(
+atom	229	236	literal
+whitespace	236	237	 
+atom	237	241	path
+close-paren	241	242	)
+close-paren	242	243	)
+close-paren	243	244	)
+whitespace	244	245	
+
+--- stderr

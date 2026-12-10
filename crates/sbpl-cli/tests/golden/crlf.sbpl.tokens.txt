@@ -1,0 +1,31 @@
+$ sbpl parse --tokens crlf.sbpl
+exit: 0
+--- stdout
+open-paren	0	1	(
+atom	1	8	version
+whitespace	8	9	 
+atom	9	10	1
+close-paren	10	11	)
+whitespace	11	13	
+
+open-paren	13	14	(
+atom	14	18	deny
+whitespace	18	19	 
+atom	19	26	default
+close-paren	26	27	)
+whitespace	27	29	
+
+open-paren	29	30	(
+atom	30	35	allow
+whitespace	35	36	 
+atom	36	46	file-read*
+whitespace	46	47	 
+open-paren	47	48	(
+atom	48	55	subpath
+whitespace	55	56	 
+string	56	62	"/tmp"
+close-paren	62	63	)
+close-paren	63	64	)
+whitespace	64	66	
+
+--- stderr

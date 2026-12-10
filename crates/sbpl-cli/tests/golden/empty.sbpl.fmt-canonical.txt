@@ -1,0 +1,4 @@
+$ sbpl fmt --style canonical --width 60 empty.sbpl
+exit: 0
+--- stdout
+--- stderr

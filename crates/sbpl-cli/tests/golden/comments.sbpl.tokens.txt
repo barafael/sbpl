@@ -1,0 +1,57 @@
+$ sbpl parse --tokens comments.sbpl
+exit: 0
+--- stdout
+line-comment	0	25	; line comment at the top
+whitespace	25	26	
+
+open-paren	26	27	(
+atom	27	34	version
+whitespace	34	35	 
+atom	35	36	1
+close-paren	36	37	)
+whitespace	37	38	 
+line-comment	38	56	; trailing comment
+whitespace	56	57	
+
+block-comment	57	79	#| block
+   comment |#
+whitespace	79	80	
+
+open-paren	80	81	(
+atom	81	85	deny
+whitespace	85	86	 
+atom	86	93	default
+close-paren	93	94	)
+whitespace	94	96	
+
+
+line-comment	96	121	; a comment between forms
+whitespace	121	122	
+
+open-paren	122	123	(
+atom	123	128	allow
+whitespace	128	129	 
+atom	129	139	file-read*
+whitespace	139	142	
+  
+open-paren	142	143	(
+atom	143	150	literal
+whitespace	150	151	 
+string	151	159	"/tmp/a"
+close-paren	159	160	)
+whitespace	160	161	 
+line-comment	161	186	; trailing after a filter
+whitespace	186	189	
+  
+line-comment	189	203	;; another one
+whitespace	203	206	
+  
+open-paren	206	207	(
+atom	207	214	subpath
+whitespace	214	215	 
+string	215	223	"/tmp/b"
+close-paren	223	224	)
+close-paren	224	225	)
+whitespace	225	226	
+
+--- stderr

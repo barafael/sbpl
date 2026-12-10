@@ -1,0 +1,4 @@
+$ sbpl fmt --style preserve empty.sbpl
+exit: 0
+--- stdout
+--- stderr

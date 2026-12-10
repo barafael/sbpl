@@ -1,0 +1,5 @@
+$ sbpl parse --sexp modifiers.sbpl
+exit: 0
+--- stdout
+(root (list (atom "version") (atom "2")) (list (atom "allow") (atom "default")) (list (atom "allow") (list (atom "with") (atom "message") (string "\"before operations\"")) (atom "file-read*") (list (atom "subpath") (string "\"/a\""))) (list (atom "allow") (atom "file-read*") (list (atom "subpath") (string "\"/b\"")) (list (atom "with") (atom "report"))) (list (atom "deny") (list (atom "with") (atom "no-sandbox")) (atom "file-write*")) (list (atom "delegate") (list (atom "with") (atom "report")) (atom "file-read-data") (list (atom "literal") (string "\"/c\""))))
+--- stderr

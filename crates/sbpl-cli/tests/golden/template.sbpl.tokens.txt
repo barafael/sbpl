@@ -1,0 +1,77 @@
+$ sbpl parse --tokens template.sbpl
+exit: 0
+--- stdout
+directive	0	20	#include "common.sb"
+whitespace	20	21	
+
+directive	21	59	#define CLIENT_NAME com.example.client
+whitespace	59	60	
+
+directive	60	108	#if ENABLE(EXTRA_RULES) && !DISABLE(CLIENT_NAME)
+whitespace	108	109	
+
+open-paren	109	110	(
+atom	110	115	allow
+whitespace	115	116	 
+atom	116	130	file-read-data
+whitespace	130	131	 
+open-paren	131	132	(
+atom	132	139	literal
+whitespace	139	140	 
+string	140	162	"{{CLIENT_PATH}}/data"
+close-paren	162	163	)
+close-paren	163	164	)
+whitespace	164	165	
+
+directive	165	186	{% for dir in path %}
+whitespace	186	187	
+
+open-paren	187	188	(
+atom	188	193	allow
+whitespace	193	194	 
+atom	194	204	file-read*
+whitespace	204	205	 
+open-paren	205	206	(
+atom	206	213	subpath
+whitespace	213	214	 
+string	214	223	"{{dir}}"
+close-paren	223	224	)
+close-paren	224	225	)
+whitespace	225	226	
+
+directive	226	238	{% endfor %}
+whitespace	238	239	
+
+directive	239	244	#else
+whitespace	244	245	
+
+open-paren	245	246	(
+atom	246	250	deny
+whitespace	250	251	 
+atom	251	261	file-read*
+whitespace	261	262	 
+open-paren	262	263	(
+atom	263	270	subpath
+whitespace	270	271	 
+string	271	281	"/private"
+close-paren	281	282	)
+close-paren	282	283	)
+whitespace	283	284	
+
+directive	284	290	#endif
+whitespace	290	291	
+
+open-paren	291	292	(
+atom	292	297	allow
+whitespace	297	298	 
+atom	298	309	mach-lookup
+whitespace	309	310	 
+open-paren	310	311	(
+atom	311	322	global-name
+whitespace	322	323	 
+string	323	346	"{{BUNDLE_ID}}.service"
+close-paren	346	347	)
+close-paren	347	348	)
+whitespace	348	349	
+
+--- stderr

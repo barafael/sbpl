@@ -1,0 +1,15 @@
+$ sbpl fmt --style preserve template.sbpl
+exit: 0
+--- stdout
+#include "common.sb"
+#define CLIENT_NAME com.example.client
+#if ENABLE(EXTRA_RULES) && !DISABLE(CLIENT_NAME)
+(allow file-read-data (literal "{{CLIENT_PATH}}/data"))
+{% for dir in path %}
+(allow file-read* (subpath "{{dir}}"))
+{% endfor %}
+#else
+(deny file-read* (subpath "/private"))
+#endif
+(allow mach-lookup (global-name "{{BUNDLE_ID}}.service"))
+--- stderr

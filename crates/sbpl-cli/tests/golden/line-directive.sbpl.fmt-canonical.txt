@@ -1,0 +1,19 @@
+$ sbpl fmt --style canonical --width 60 line-directive.sbpl
+exit: 0
+--- stdout
+; A preprocessor directive nested inside a form must stay at the start of a
+; line: the lexer recognises it by position, and reflowing it would change the
+; token stream.
+
+(allow mach-bootstrap
+  (apply-message-filter
+    (deny mach-message-send NO_REPORT)
+    #if PLATFORM(IOS) || PLATFORM(VISION)
+    (with-filter (extension "com.apple.webkit.mach-bootstrap")
+      (allow mach-message-send (mach-bootstrap-message-numbers-post-launch)))
+    #else
+    (allow mach-message-send (mach-bootstrap-message-numbers-post-launch))
+    #endif
+    (with-filter (require-not (webcontent-process-launched))
+      (allow mach-message-send (mach-bootstrap-message-numbers)))))
+--- stderr

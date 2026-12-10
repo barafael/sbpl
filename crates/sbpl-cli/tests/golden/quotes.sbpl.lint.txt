@@ -1,0 +1,5 @@
+$ sbpl lint --format json quotes.sbpl
+exit: 0
+--- stdout
+{"files":[{"complete":true,"diagnostics":[],"path":"quotes.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.0"}
+--- stderr

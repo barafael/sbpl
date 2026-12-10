@@ -1,0 +1,5 @@
+$ sbpl fmt --style preserve midline-directive-atom.sbpl
+exit: 0
+--- stdout
+(allow some-operation another-operation #if PLATFORM(IOS) (literal "/a"))
+--- stderr

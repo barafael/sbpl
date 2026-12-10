@@ -1,0 +1,5 @@
+$ sbpl parse --sexp empty.sbpl
+exit: 0
+--- stdout
+(root)
+--- stderr

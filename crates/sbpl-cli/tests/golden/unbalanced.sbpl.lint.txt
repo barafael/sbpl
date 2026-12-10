@@ -1,0 +1,5 @@
+$ sbpl lint --format json unbalanced.sbpl
+exit: 1
+--- stdout
+{"files":[{"complete":true,"diagnostics":[{"code":"parse.unexpected-close","column":32,"end":59,"line":3,"message":"closing delimiter does not match the opening delimiter","severity":"error","start":58},{"code":"parse.unexpected-close","column":33,"end":60,"line":3,"message":"closing delimiter does not match the opening delimiter","severity":"error","start":59},{"code":"parse.unexpected-close","column":1,"end":62,"line":4,"message":"unexpected closing delimiter","severity":"error","start":61}],"path":"unbalanced.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.0"}
+--- stderr

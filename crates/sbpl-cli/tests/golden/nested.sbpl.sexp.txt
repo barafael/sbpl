@@ -1,0 +1,5 @@
+$ sbpl parse --sexp nested.sbpl
+exit: 0
+--- stdout
+(root (list (atom "version") (atom "1")) (list (atom "deny") (atom "default")) (list (atom "allow") (atom "file-read*") (list (atom "require-all") (list (atom "require-any") (list (atom "subpath") (string "\"/a\"")) (list (atom "subpath") (string "\"/b\""))) (list (atom "require-not") (list (atom "require-all") (list (atom "literal") (string "\"/a/secret\"")) (list (atom "vnode-type") (atom "REGULAR")))))))
+--- stderr

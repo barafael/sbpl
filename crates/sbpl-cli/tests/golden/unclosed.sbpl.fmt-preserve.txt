@@ -1,0 +1,8 @@
+$ sbpl fmt --style preserve unclosed.sbpl
+exit: 0
+--- stdout
+(version 1)
+(deny default)
+(allow file-read*
+  (literal "/unclosed
+--- stderr

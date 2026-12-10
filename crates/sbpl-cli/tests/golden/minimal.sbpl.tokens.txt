@@ -1,0 +1,57 @@
+$ sbpl parse --tokens minimal.sbpl
+exit: 0
+--- stdout
+open-paren	0	1	(
+atom	1	8	version
+whitespace	8	9	 
+atom	9	10	1
+close-paren	10	11	)
+whitespace	11	12	
+
+open-paren	12	13	(
+atom	13	17	deny
+whitespace	17	18	 
+atom	18	25	default
+close-paren	25	26	)
+whitespace	26	27	
+
+open-paren	27	28	(
+atom	28	33	allow
+whitespace	33	34	 
+atom	34	44	file-read*
+whitespace	44	45	 
+open-paren	45	46	(
+atom	46	53	subpath
+whitespace	53	54	 
+string	54	64	"/usr/lib"
+close-paren	64	65	)
+close-paren	65	66	)
+whitespace	66	67	
+
+open-paren	67	68	(
+atom	68	73	allow
+whitespace	73	74	 
+atom	74	84	file-read*
+whitespace	84	85	 
+open-paren	85	86	(
+atom	86	93	subpath
+whitespace	93	94	 
+string	94	122	"/System/Library/Frameworks"
+close-paren	122	123	)
+close-paren	123	124	)
+whitespace	124	125	
+
+open-paren	125	126	(
+atom	126	130	deny
+whitespace	130	131	 
+atom	131	142	file-write*
+whitespace	142	143	 
+open-paren	143	144	(
+atom	144	151	subpath
+whitespace	151	152	 
+string	152	158	"/etc"
+close-paren	158	159	)
+close-paren	159	160	)
+whitespace	160	161	
+
+--- stderr

@@ -1,0 +1,100 @@
+$ sbpl parse --tokens line-directive.sbpl
+exit: 0
+--- stdout
+line-comment	0	75	; A preprocessor directive nested inside a form must stay at the start of a
+whitespace	75	76	
+
+line-comment	76	154	; line: the lexer recognises it by position, and reflowing it would change the
+whitespace	154	155	
+
+line-comment	155	170	; token stream.
+whitespace	170	171	
+
+open-paren	171	172	(
+atom	172	177	allow
+whitespace	177	178	 
+atom	178	192	mach-bootstrap
+whitespace	192	197	
+    
+open-paren	197	198	(
+atom	198	218	apply-message-filter
+whitespace	218	227	
+        
+open-paren	227	228	(
+atom	228	232	deny
+whitespace	232	233	 
+atom	233	250	mach-message-send
+whitespace	250	251	 
+atom	251	260	NO_REPORT
+close-paren	260	261	)
+whitespace	261	262	
+
+directive	262	299	#if PLATFORM(IOS) || PLATFORM(VISION)
+whitespace	299	308	
+        
+open-paren	308	309	(
+atom	309	320	with-filter
+whitespace	320	321	 
+open-paren	321	322	(
+atom	322	331	extension
+whitespace	331	332	 
+string	332	365	"com.apple.webkit.mach-bootstrap"
+close-paren	365	366	)
+whitespace	366	379	
+            
+open-paren	379	380	(
+atom	380	385	allow
+whitespace	385	386	 
+atom	386	403	mach-message-send
+whitespace	403	404	 
+open-paren	404	405	(
+atom	405	447	mach-bootstrap-message-numbers-post-launch
+close-paren	447	448	)
+close-paren	448	449	)
+close-paren	449	450	)
+whitespace	450	451	
+
+directive	451	456	#else
+whitespace	456	465	
+        
+open-paren	465	466	(
+atom	466	471	allow
+whitespace	471	472	 
+atom	472	489	mach-message-send
+whitespace	489	490	 
+open-paren	490	491	(
+atom	491	533	mach-bootstrap-message-numbers-post-launch
+close-paren	533	534	)
+close-paren	534	535	)
+whitespace	535	536	
+
+directive	536	542	#endif
+whitespace	542	551	
+        
+open-paren	551	552	(
+atom	552	563	with-filter
+whitespace	563	564	 
+open-paren	564	565	(
+atom	565	576	require-not
+whitespace	576	577	 
+open-paren	577	578	(
+atom	578	605	webcontent-process-launched
+close-paren	605	606	)
+close-paren	606	607	)
+whitespace	607	620	
+            
+open-paren	620	621	(
+atom	621	626	allow
+whitespace	626	627	 
+atom	627	644	mach-message-send
+whitespace	644	645	 
+open-paren	645	646	(
+atom	646	676	mach-bootstrap-message-numbers
+close-paren	676	677	)
+close-paren	677	678	)
+close-paren	678	679	)
+close-paren	679	680	)
+close-paren	680	681	)
+whitespace	681	682	
+
+--- stderr

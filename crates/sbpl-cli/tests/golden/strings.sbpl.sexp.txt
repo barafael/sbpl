@@ -1,0 +1,5 @@
+$ sbpl parse --sexp strings.sbpl
+exit: 0
+--- stdout
+(root (list (atom "version") (atom "1")) (list (atom "deny") (atom "default")) (list (atom "allow") (atom "file-read*") (list (atom "literal") (string "\"/a path with spaces\"")) (list (atom "literal") (string "\"/quote\\\"inside\"")) (list (atom "literal") (string "\"/back\\\\slash\"")) (list (atom "literal") (string "\"/tab\\there\"")) (list (atom "regex") (string "#\"^/private/var/folders/[^/]+/C/[^/]+/com\\.apple\\.x$\"")) (list (atom "subpath-prefix") (string "#\"/System/Library/[A-Za-z0-9_.-]+\""))) (list (atom "allow") (atom "file-write-data") (list (atom "literal") (string "\"/tmp/ünïcode\""))))
+--- stderr

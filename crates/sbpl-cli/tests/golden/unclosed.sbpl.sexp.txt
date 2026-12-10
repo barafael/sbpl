@@ -1,0 +1,5 @@
+$ sbpl parse --sexp unclosed.sbpl
+exit: 1
+--- stdout
+(root (list (atom "version") (atom "1")) (list (atom "deny") (atom "default")) (list (atom "allow") (atom "file-read*") (list (atom "literal") (error "\"/unclosed\n"))))
+--- stderr

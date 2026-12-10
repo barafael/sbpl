@@ -1,0 +1,5 @@
+$ sbpl parse --sexp comments.sbpl
+exit: 0
+--- stdout
+(root (list (atom "version") (atom "1")) (list (atom "deny") (atom "default")) (list (atom "allow") (atom "file-read*") (list (atom "literal") (string "\"/tmp/a\"")) (list (atom "subpath") (string "\"/tmp/b\""))))
+--- stderr

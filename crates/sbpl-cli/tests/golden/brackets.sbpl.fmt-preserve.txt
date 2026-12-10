@@ -1,0 +1,11 @@
+$ sbpl fmt --style preserve brackets.sbpl
+exit: 0
+--- stdout
+(version 1)
+(deny default)
+(allow system-fsctl
+  (require-all
+    (require-not (fsctl-command-regex [UNSUPPORTED](_IO "" 47)))))
+(allow iokit-open
+  [IOPlatformExpertDevice])
+--- stderr

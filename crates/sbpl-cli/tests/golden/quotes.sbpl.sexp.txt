@@ -1,0 +1,5 @@
+$ sbpl parse --sexp quotes.sbpl
+exit: 0
+--- stdout
+(root (list (atom "version") (atom "1")) (list (atom "deny") (atom "default")) (' (atom "quoted")) (` (list (atom "quasiquoted") (, (atom "value")) (,@ (atom "rest")))) (atom "#\\a") (atom "#\\(") (atom "#t") (atom "#f") (datum-comment "#;ignored-datum") (list (atom "allow") (atom "file-read*") (list (atom "literal") (string "\"/kept\""))))
+--- stderr

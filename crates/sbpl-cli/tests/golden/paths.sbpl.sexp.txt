@@ -1,0 +1,5 @@
+$ sbpl parse --sexp paths.sbpl
+exit: 0
+--- stdout
+(root (list (atom "version") (atom "1")) (list (atom "deny") (atom "default")) (list (atom "allow") (atom "file-read*") (list (atom "literal") (string "\"relative/path\""))) (list (atom "allow") (atom "file-read*") (list (atom "subpath") (string "\"~/Library/Caches\""))) (list (atom "allow") (atom "file-read*") (list (atom "subpath") (string "\"$HOME/Library\""))) (list (atom "allow") (atom "file-write*") (list (atom "literal") (string "\"/tmp/ok\""))))
+--- stderr

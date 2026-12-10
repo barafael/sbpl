@@ -1,0 +1,5 @@
+$ sbpl explain --json unicode.sbpl
+exit: 0
+--- stdout
+{"allow":1,"complete":true,"defaults":{"allow":false,"deny":true},"delegate":0,"deny":1,"diagnostics":[],"dynamics":[],"families":[{"family":"file","operations":1}],"operations":1,"path":"unicode.sbpl","rules":2,"sbpl_version":"1","schema":"sbpl.analyze/1","version":"0.1.0"}
+--- stderr

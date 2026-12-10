@@ -1,0 +1,26 @@
+$ sbpl parse --tokens midline-directive-atom.sbpl
+exit: 0
+--- stdout
+open-paren	0	1	(
+atom	1	6	allow
+whitespace	6	7	 
+atom	7	21	some-operation
+whitespace	21	22	 
+atom	22	39	another-operation
+whitespace	39	40	 
+atom	40	43	#if
+whitespace	43	44	 
+atom	44	52	PLATFORM
+open-paren	52	53	(
+atom	53	56	IOS
+close-paren	56	57	)
+whitespace	57	58	 
+open-paren	58	59	(
+atom	59	66	literal
+whitespace	66	67	 
+string	67	71	"/a"
+close-paren	71	72	)
+close-paren	72	73	)
+whitespace	73	74	
+
+--- stderr

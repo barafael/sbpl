@@ -1,0 +1,14 @@
+$ sbpl fmt --style preserve strings.sbpl
+exit: 0
+--- stdout
+(version 1)
+(deny default)
+(allow file-read*
+  (literal "/a path with spaces")
+  (literal "/quote\"inside")
+  (literal "/back\\slash")
+  (literal "/tab\there")
+  (regex #"^/private/var/folders/[^/]+/C/[^/]+/com\.apple\.x$")
+  (subpath-prefix #"/System/Library/[A-Za-z0-9_.-]+"))
+(allow file-write-data (literal "/tmp/ünïcode"))
+--- stderr

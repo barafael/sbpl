@@ -1,0 +1,11 @@
+$ sbpl fmt --style canonical --width 60 unbalanced.sbpl
+exit: 0
+--- stdout
+(version 1)
+
+(deny default)
+
+(allow file-read* (subpath "/a"]]
+
+)
+--- stderr

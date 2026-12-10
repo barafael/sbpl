@@ -1,0 +1,63 @@
+$ sbpl parse --tokens quotes.sbpl
+exit: 0
+--- stdout
+open-paren	0	1	(
+atom	1	8	version
+whitespace	8	9	 
+atom	9	10	1
+close-paren	10	11	)
+whitespace	11	12	
+
+open-paren	12	13	(
+atom	13	17	deny
+whitespace	17	18	 
+atom	18	25	default
+close-paren	25	26	)
+whitespace	26	27	
+
+quote	27	28	'
+atom	28	34	quoted
+whitespace	34	35	
+
+quasiquote	35	36	`
+open-paren	36	37	(
+atom	37	48	quasiquoted
+whitespace	48	49	 
+unquote	49	50	,
+atom	50	55	value
+whitespace	55	56	 
+unquote-splicing	56	58	,@
+atom	58	62	rest
+close-paren	62	63	)
+whitespace	63	64	
+
+atom	64	67	#\a
+whitespace	67	68	
+
+atom	68	71	#\(
+whitespace	71	72	
+
+atom	72	74	#t
+whitespace	74	75	
+
+atom	75	77	#f
+whitespace	77	78	
+
+datum-comment	78	80	#;
+atom	80	93	ignored-datum
+whitespace	93	94	
+
+open-paren	94	95	(
+atom	95	100	allow
+whitespace	100	101	 
+atom	101	111	file-read*
+whitespace	111	112	 
+open-paren	112	113	(
+atom	113	120	literal
+whitespace	120	121	 
+string	121	128	"/kept"
+close-paren	128	129	)
+close-paren	129	130	)
+whitespace	130	131	
+
+--- stderr

@@ -1,0 +1,5 @@
+$ sbpl parse --sexp brackets.sbpl
+exit: 0
+--- stdout
+(root (list (atom "version") (atom "1")) (list (atom "deny") (atom "default")) (list (atom "allow") (atom "system-fsctl") (list (atom "require-all") (list (atom "require-not") (list (atom "fsctl-command-regex") (list (atom "UNSUPPORTED")) (list (atom "_IO") (string "\"\"") (atom "47")))))) (list (atom "allow") (atom "iokit-open") (list (atom "IOPlatformExpertDevice"))))
+--- stderr

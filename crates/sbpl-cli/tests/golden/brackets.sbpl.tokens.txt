@@ -1,0 +1,62 @@
+$ sbpl parse --tokens brackets.sbpl
+exit: 0
+--- stdout
+open-paren	0	1	(
+atom	1	8	version
+whitespace	8	9	 
+atom	9	10	1
+close-paren	10	11	)
+whitespace	11	12	
+
+open-paren	12	13	(
+atom	13	17	deny
+whitespace	17	18	 
+atom	18	25	default
+close-paren	25	26	)
+whitespace	26	27	
+
+open-paren	27	28	(
+atom	28	33	allow
+whitespace	33	34	 
+atom	34	46	system-fsctl
+whitespace	46	49	
+  
+open-paren	49	50	(
+atom	50	61	require-all
+whitespace	61	66	
+    
+open-paren	66	67	(
+atom	67	78	require-not
+whitespace	78	79	 
+open-paren	79	80	(
+atom	80	99	fsctl-command-regex
+whitespace	99	100	 
+open-bracket	100	101	[
+atom	101	112	UNSUPPORTED
+close-bracket	112	113	]
+open-paren	113	114	(
+atom	114	117	_IO
+whitespace	117	118	 
+string	118	120	""
+whitespace	120	121	 
+atom	121	123	47
+close-paren	123	124	)
+close-paren	124	125	)
+close-paren	125	126	)
+close-paren	126	127	)
+close-paren	127	128	)
+whitespace	128	129	
+
+open-paren	129	130	(
+atom	130	135	allow
+whitespace	135	136	 
+atom	136	146	iokit-open
+whitespace	146	149	
+  
+open-bracket	149	150	[
+atom	150	172	IOPlatformExpertDevice
+close-bracket	172	173	]
+close-paren	173	174	)
+whitespace	174	175	
+
+--- stderr

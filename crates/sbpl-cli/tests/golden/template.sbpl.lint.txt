@@ -1,0 +1,5 @@
+$ sbpl lint --format json template.sbpl
+exit: 0
+--- stdout
+{"files":[{"complete":true,"diagnostics":[],"path":"template.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.0"}
+--- stderr

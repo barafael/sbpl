@@ -1,0 +1,16 @@
+$ sbpl fmt --style canonical --width 60 modifiers.sbpl
+exit: 0
+--- stdout
+(version 2)
+
+(allow default)
+
+(allow (with message "before operations") file-read*
+  (subpath "/a"))
+
+(allow file-read* (subpath "/b") (with report))
+
+(deny (with no-sandbox) file-write*)
+
+(delegate (with report) file-read-data (literal "/c"))
+--- stderr

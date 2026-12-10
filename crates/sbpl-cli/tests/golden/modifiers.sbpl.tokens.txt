@@ -1,0 +1,90 @@
+$ sbpl parse --tokens modifiers.sbpl
+exit: 0
+--- stdout
+open-paren	0	1	(
+atom	1	8	version
+whitespace	8	9	 
+atom	9	10	2
+close-paren	10	11	)
+whitespace	11	12	
+
+open-paren	12	13	(
+atom	13	18	allow
+whitespace	18	19	 
+atom	19	26	default
+close-paren	26	27	)
+whitespace	27	28	
+
+open-paren	28	29	(
+atom	29	34	allow
+whitespace	34	35	 
+open-paren	35	36	(
+atom	36	40	with
+whitespace	40	41	 
+atom	41	48	message
+whitespace	48	49	 
+string	49	68	"before operations"
+close-paren	68	69	)
+whitespace	69	70	 
+atom	70	80	file-read*
+whitespace	80	81	 
+open-paren	81	82	(
+atom	82	89	subpath
+whitespace	89	90	 
+string	90	94	"/a"
+close-paren	94	95	)
+close-paren	95	96	)
+whitespace	96	97	
+
+open-paren	97	98	(
+atom	98	103	allow
+whitespace	103	104	 
+atom	104	114	file-read*
+whitespace	114	115	 
+open-paren	115	116	(
+atom	116	123	subpath
+whitespace	123	124	 
+string	124	128	"/b"
+close-paren	128	129	)
+whitespace	129	130	 
+open-paren	130	131	(
+atom	131	135	with
+whitespace	135	136	 
+atom	136	142	report
+close-paren	142	143	)
+close-paren	143	144	)
+whitespace	144	145	
+
+open-paren	145	146	(
+atom	146	150	deny
+whitespace	150	151	 
+open-paren	151	152	(
+atom	152	156	with
+whitespace	156	157	 
+atom	157	167	no-sandbox
+close-paren	167	168	)
+whitespace	168	169	 
+atom	169	180	file-write*
+close-paren	180	181	)
+whitespace	181	182	
+
+open-paren	182	183	(
+atom	183	191	delegate
+whitespace	191	192	 
+open-paren	192	193	(
+atom	193	197	with
+whitespace	197	198	 
+atom	198	204	report
+close-paren	204	205	)
+whitespace	205	206	 
+atom	206	220	file-read-data
+whitespace	220	221	 
+open-paren	221	222	(
+atom	222	229	literal
+whitespace	229	230	 
+string	230	234	"/c"
+close-paren	234	235	)
+close-paren	235	236	)
+whitespace	236	237	
+
+--- stderr

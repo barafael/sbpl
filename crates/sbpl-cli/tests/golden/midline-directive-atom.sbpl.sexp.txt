@@ -1,0 +1,5 @@
+$ sbpl parse --sexp midline-directive-atom.sbpl
+exit: 0
+--- stdout
+(root (list (atom "allow") (atom "some-operation") (atom "another-operation") (atom "#if") (atom "PLATFORM") (list (atom "IOS")) (list (atom "literal") (string "\"/a\""))))
+--- stderr

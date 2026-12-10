@@ -1,0 +1,5 @@
+$ sbpl lint --format json unicode.sbpl
+exit: 0
+--- stdout
+{"files":[{"complete":true,"diagnostics":[],"path":"unicode.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.0"}
+--- stderr

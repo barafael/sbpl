@@ -1,0 +1,34 @@
+$ sbpl parse --tokens unicode.sbpl
+exit: 0
+--- stdout
+line-comment	0	49	; non-ASCII comment: Käse, 日本語, emoji 🧪
+whitespace	49	50	
+
+open-paren	50	51	(
+atom	51	58	version
+whitespace	58	59	 
+atom	59	60	1
+close-paren	60	61	)
+whitespace	61	62	
+
+open-paren	62	63	(
+atom	63	67	deny
+whitespace	67	68	 
+atom	68	75	default
+close-paren	75	76	)
+whitespace	76	77	
+
+open-paren	77	78	(
+atom	78	83	allow
+whitespace	83	84	 
+atom	84	94	file-read*
+whitespace	94	95	 
+open-paren	95	96	(
+atom	96	103	literal
+whitespace	103	104	 
+string	104	133	"/tmp/日本語/данные"
+close-paren	133	134	)
+close-paren	134	135	)
+whitespace	135	136	
+
+--- stderr

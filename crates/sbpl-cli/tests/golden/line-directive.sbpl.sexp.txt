@@ -1,0 +1,5 @@
+$ sbpl parse --sexp line-directive.sbpl
+exit: 0
+--- stdout
+(root (list (atom "allow") (atom "mach-bootstrap") (list (atom "apply-message-filter") (list (atom "deny") (atom "mach-message-send") (atom "NO_REPORT")) (directive "#if PLATFORM(IOS) || PLATFORM(VISION)") (list (atom "with-filter") (list (atom "extension") (string "\"com.apple.webkit.mach-bootstrap\"")) (list (atom "allow") (atom "mach-message-send") (list (atom "mach-bootstrap-message-numbers-post-launch")))) (directive "#else") (list (atom "allow") (atom "mach-message-send") (list (atom "mach-bootstrap-message-numbers-post-launch"))) (directive "#endif") (list (atom "with-filter") (list (atom "require-not") (list (atom "webcontent-process-launched"))) (list (atom "allow") (atom "mach-message-send") (list (atom "mach-bootstrap-message-numbers")))))))
+--- stderr

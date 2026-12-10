@@ -1,0 +1,15 @@
+$ sbpl fmt --style preserve nested.sbpl
+exit: 0
+--- stdout
+(version 1)
+(deny default)
+(allow file-read*
+  (require-all
+    (require-any
+      (subpath "/a")
+      (subpath "/b"))
+    (require-not
+      (require-all
+        (literal "/a/secret")
+        (vnode-type REGULAR)))))
+--- stderr

@@ -1,0 +1,5 @@
+$ sbpl parse --sexp minimal.sbpl
+exit: 0
+--- stdout
+(root (list (atom "version") (atom "1")) (list (atom "deny") (atom "default")) (list (atom "allow") (atom "file-read*") (list (atom "subpath") (string "\"/usr/lib\""))) (list (atom "allow") (atom "file-read*") (list (atom "subpath") (string "\"/System/Library/Frameworks\""))) (list (atom "deny") (atom "file-write*") (list (atom "subpath") (string "\"/etc\""))))
+--- stderr

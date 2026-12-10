@@ -1,0 +1,5 @@
+$ sbpl parse --sexp dynamic.sbpl
+exit: 0
+--- stdout
+(root (list (atom "version") (atom "1")) (list (atom "import") (string "\"base.sb\"")) (list (atom "define") (atom "home") (list (atom "param") (string "\"HOME\""))) (list (atom "define") (list (atom "read-path") (atom "suffix")) (list (atom "string-append") (atom "home") (string "\"/\"") (atom "suffix"))) (list (atom "let") (list (list (atom "cache") (list (atom "param") (string "\"CACHE_DIR\"")))) (list (atom "allow") (atom "file-read*") (list (atom "subpath") (atom "cache")))) (list (atom "lambda") (list (atom "path")) (list (atom "allow") (atom "file-read*") (list (atom "literal") (atom "path")))))
+--- stderr

@@ -8,6 +8,11 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+# Property tests draw the same cases every time, so a deploy only fails for
+# what the push changed. Fresh cases are tried locally.
+env:
+  PROPTEST_RNG_SEED: "1"
+
 permissions:
   contents: read
   pages: write

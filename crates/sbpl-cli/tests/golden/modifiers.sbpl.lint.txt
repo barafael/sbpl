@@ -1,5 +1,5 @@
 $ sbpl lint --format json modifiers.sbpl
 exit: 0
 --- stdout
-{"files":[{"complete":true,"diagnostics":[{"code":"lint.no-sandbox","column":7,"end":168,"line":5,"message":"`(with no-sandbox)` disables the sandbox","severity":"warning","start":151}],"path":"modifiers.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.1"}
+{"files":[{"complete":true,"diagnostics":[{"code":"lint.no-sandbox","column":7,"end":168,"line":5,"message":"`(with no-sandbox)` disables the sandbox","severity":"warning","start":151}],"path":"modifiers.sbpl"}],"schema":"sbpl.lint/1","version":"0.2.0"}
 --- stderr

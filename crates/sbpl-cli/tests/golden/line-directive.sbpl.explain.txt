@@ -1,5 +1,5 @@
 $ sbpl explain --json line-directive.sbpl
 exit: 0
 --- stdout
-{"allow":1,"complete":true,"defaults":{"allow":false,"deny":false},"delegate":0,"deny":0,"diagnostics":[],"dynamics":[],"families":[{"family":"mach","operations":1}],"operations":1,"path":"line-directive.sbpl","rules":1,"sbpl_version":null,"schema":"sbpl.analyze/1","version":"0.1.1"}
+{"allow":1,"complete":true,"defaults":{"allow":false,"deny":false},"delegate":0,"deny":0,"diagnostics":[],"dynamics":[],"families":[{"family":"mach","operations":1}],"operations":1,"path":"line-directive.sbpl","rules":1,"sbpl_version":null,"schema":"sbpl.analyze/1","version":"0.2.0"}
 --- stderr

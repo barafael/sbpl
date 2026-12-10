@@ -1,5 +1,5 @@
 $ sbpl explain --json template.sbpl
 exit: 0
 --- stdout
-{"allow":3,"complete":true,"defaults":{"allow":false,"deny":false},"delegate":0,"deny":1,"diagnostics":[],"dynamics":[],"families":[{"family":"file","operations":3},{"family":"mach","operations":1}],"operations":4,"path":"template.sbpl","rules":4,"sbpl_version":null,"schema":"sbpl.analyze/1","version":"0.1.1"}
+{"allow":3,"complete":true,"defaults":{"allow":false,"deny":false},"delegate":0,"deny":1,"diagnostics":[],"dynamics":[],"families":[{"family":"file","operations":3},{"family":"mach","operations":1}],"operations":4,"path":"template.sbpl","rules":4,"sbpl_version":null,"schema":"sbpl.analyze/1","version":"0.2.0"}
 --- stderr

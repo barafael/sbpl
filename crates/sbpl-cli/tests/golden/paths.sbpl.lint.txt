@@ -1,5 +1,5 @@
 $ sbpl lint --format json paths.sbpl
 exit: 0
 --- stdout
-{"files":[{"complete":true,"diagnostics":[{"code":"lint.relative-path","column":28,"end":69,"line":3,"message":"relative path `relative/path` in a path filter","severity":"warning","start":54},{"code":"lint.home-path","column":28,"end":117,"line":4,"message":"SBPL does not expand `~` or `$HOME`; use an absolute path or `(param …)`","severity":"warning","start":99},{"code":"lint.home-path","column":28,"end":162,"line":5,"message":"SBPL does not expand `~` or `$HOME`; use an absolute path or `(param …)`","severity":"warning","start":147}],"path":"paths.sbpl"}],"schema":"sbpl.lint/1","version":"0.1.1"}
+{"files":[{"complete":true,"diagnostics":[{"code":"lint.relative-path","column":28,"end":69,"line":3,"message":"relative path `relative/path` in a path filter","severity":"warning","start":54},{"code":"lint.home-path","column":28,"end":117,"line":4,"message":"SBPL does not expand `~` or `$HOME`; use an absolute path or `(param …)`","severity":"warning","start":99},{"code":"lint.home-path","column":28,"end":162,"line":5,"message":"SBPL does not expand `~` or `$HOME`; use an absolute path or `(param …)`","severity":"warning","start":147}],"path":"paths.sbpl"}],"schema":"sbpl.lint/1","version":"0.2.0"}
 --- stderr

@@ -329,10 +329,10 @@ fn fmt_command(args: FmtArgs) -> Result<u8, CliError> {
 
 fn lint_command(args: LintArgs) -> Result<u8, CliError> {
     let files = default_files(args.files);
-    let options = LintOptions {
-        include_info: !args.no_info,
-        deny_warnings: args.deny_warnings,
-    };
+    let mut options = LintOptions::default();
+    if args.no_info {
+        options = options.without_info();
+    }
     let mut status = 0u8;
     let mut envelope = Vec::new();
 
@@ -340,7 +340,7 @@ fn lint_command(args: LintArgs) -> Result<u8, CliError> {
         let source = read_input(file)?;
         let tree = sbpl::parse(&source);
         let analysis = ops::analyze(&tree);
-        let diagnostics = all_diagnostics(&tree, &analysis, options);
+        let diagnostics = all_diagnostics(&tree, &analysis, &options);
 
         if diagnostics.iter().any(|d| d.severity == Severity::Error)
             || (args.deny_warnings && diagnostics.iter().any(|d| d.severity == Severity::Warning))
@@ -551,8 +551,7 @@ fn explain_command(args: ExplainArgs) -> Result<u8, CliError> {
     let source = read_input(&args.file)?;
     let tree = sbpl::parse(&source);
     let analysis = ops::analyze(&tree);
-    let lint_options = LintOptions::default();
-    let diagnostics = all_diagnostics(&tree, &analysis, lint_options);
+    let diagnostics = all_diagnostics(&tree, &analysis, &LintOptions::default());
     let status = if diagnostics.iter().any(|d| d.severity == Severity::Error) {
         1
     } else {
@@ -713,14 +712,7 @@ fn batch_command(args: BatchArgs) -> Result<u8, CliError> {
                 "diagnostics": diagnostics_json(&source, &tree.diagnostics),
             }),
             BatchMode::Lint => {
-                let diagnostics = all_diagnostics(
-                    &tree,
-                    &analysis,
-                    LintOptions {
-                        include_info: true,
-                        deny_warnings: args.deny_warnings,
-                    },
-                );
+                let diagnostics = all_diagnostics(&tree, &analysis, &LintOptions::default());
                 if diagnostics.iter().any(|d| d.severity == Severity::Error)
                     || (args.deny_warnings
                         && diagnostics.iter().any(|d| d.severity == Severity::Warning))
@@ -807,7 +799,7 @@ fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
 fn all_diagnostics(
     tree: &SyntaxTree,
     analysis: &Analysis,
-    options: LintOptions,
+    options: &LintOptions,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = tree.diagnostics.clone();
     diagnostics.extend(lint(tree, analysis, options));

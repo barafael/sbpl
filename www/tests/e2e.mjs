@@ -337,12 +337,14 @@ scenario("diff compares the editor with the after profile", async (page) => {
 
 scenario("quote tab escapes and refuses control characters", async (page) => {
   await clickTab(page, "quote");
-  const out = await page.eval(`
+  const quote = (text) => page.eval(`
     const q = document.getElementById("quote-input");
-    q.value = 'a"b\\u0001';
+    q.value = ${JSON.stringify(text)};
     q.dispatchEvent(new Event("input"));
     return document.getElementById("quote-out").textContent;`);
+  let out = await quote('a"b');
   assert(out.includes('"a\\"b'), out);
+  out = await quote("a\u0001");
   assert(out.includes("refused") && out.includes("U+0001"), out);
 });
 

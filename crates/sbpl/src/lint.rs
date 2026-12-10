@@ -4,32 +4,85 @@
 //! claims about kernel behaviour, entitlements, or whether `sandbox-exec` will
 //! accept a profile.
 
+use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 
-use crate::ops::{registry, Analysis, Filter, Rule, Value, ValueKind};
-use crate::syntax::{Diagnostic, DiagnosticCode, Severity, SyntaxTree};
+use crate::ops::loses_a_backslash;
+use crate::ops::{
+    registry, Analysis, Filter, Rule, StringValue, Value, ValueKind, MAX_LITERAL_LEN,
+};
+use crate::syntax::{Diagnostic, DiagnosticCode, Severity, Span, SyntaxTree};
 
-#[derive(Clone, Copy, Debug)]
+/// What [`lint`] and [`check`] report.
+///
+/// ```
+/// use sbpl::lint::LintOptions;
+/// use sbpl::DiagnosticCode;
+///
+/// // This profile allows every read on purpose.
+/// let options = LintOptions::default()
+///     .without_info()
+///     .allow(DiagnosticCode::OperationWithoutFilters);
+/// assert!(sbpl::check("(deny default) (allow file-read*)", &options).is_empty());
+/// ```
+#[derive(Clone, Debug, Default)]
 pub struct LintOptions {
-    /// Emit informational diagnostics (dynamic constructs, empty profiles).
-    pub include_info: bool,
-    /// Treat warnings as errors (the CLI maps this to an exit code).
-    pub deny_warnings: bool,
+    without_info: bool,
+    allowed: BTreeSet<DiagnosticCode>,
 }
 
-impl Default for LintOptions {
-    fn default() -> Self {
-        Self {
-            include_info: true,
-            deny_warnings: false,
+impl LintOptions {
+    /// Leave out [`Severity::Info`] (dynamic constructs, empty profiles).
+    #[must_use]
+    pub fn without_info(mut self) -> Self {
+        self.without_info = true;
+        self
+    }
+
+    /// Do not report `code`. Errors cannot be allowed.
+    #[must_use]
+    pub fn allow(mut self, code: DiagnosticCode) -> Self {
+        self.allowed.insert(code);
+        self
+    }
+
+    fn reports(&self, diagnostic: &Diagnostic) -> bool {
+        match diagnostic.severity {
+            Severity::Error => true,
+            Severity::Info if self.without_info => false,
+            _ => !self.allowed.contains(&diagnostic.code),
         }
     }
 }
 
-/// Lint a parsed profile and its operation analysis.
-pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: LintOptions) -> Vec<Diagnostic> {
+/// Everything wrong with a profile: its syntax errors and its lints, in
+/// source order.
+pub fn check(source: &str, options: &LintOptions) -> Vec<Diagnostic> {
+    let tree = crate::parse(source);
+    let analysis = crate::ops::analyze(&tree);
+    let mut out = tree.diagnostics.clone();
+    out.extend(lint(&tree, &analysis, options));
+    out.retain(|diagnostic| options.reports(diagnostic));
+    sort(&mut out);
+    out
+}
+
+fn sort(diagnostics: &mut Vec<Diagnostic>) {
+    diagnostics.sort_by(|a, b| {
+        a.span
+            .start
+            .cmp(&b.span.start)
+            .then(a.span.end.cmp(&b.span.end))
+            .then(a.code.cmp(&b.code))
+    });
+    diagnostics.dedup_by(|a, b| a.span == b.span && a.code == b.code && a.message == b.message);
+}
+
+/// Lint a parsed profile and its operation analysis. The tree's syntax errors
+/// are not included; [`check`] reports both.
+pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: &LintOptions) -> Vec<Diagnostic> {
     let source = tree.source();
     let mut out: Vec<Diagnostic> = Vec::new();
     out.extend(analysis.diagnostics.iter().cloned());
@@ -84,15 +137,13 @@ pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: LintOptions) -> Vec
         }
     }
 
-    if options.include_info {
-        for dynamic in &analysis.dynamics {
-            out.push(Diagnostic::new(
-                Severity::Info,
-                DiagnosticCode::DynamicConstruct,
-                alloc::format!("`{}` makes static operation analysis partial", dynamic.head),
-                dynamic.span,
-            ));
-        }
+    for dynamic in &analysis.dynamics {
+        out.push(Diagnostic::new(
+            Severity::Info,
+            DiagnosticCode::DynamicConstruct,
+            alloc::format!("`{}` makes static operation analysis partial", dynamic.head),
+            dynamic.span,
+        ));
     }
 
     // Duplicate rules by canonical signature.
@@ -129,7 +180,7 @@ pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: LintOptions) -> Vec
         }
     });
 
-    if analysis.rules.is_empty() && analysis.dynamics.is_empty() && options.include_info {
+    if analysis.rules.is_empty() && analysis.dynamics.is_empty() {
         out.push(Diagnostic::new(
             Severity::Info,
             DiagnosticCode::EmptyProfile,
@@ -138,14 +189,8 @@ pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: LintOptions) -> Vec
         ));
     }
 
-    out.sort_by(|a, b| {
-        a.span
-            .start
-            .cmp(&b.span.start)
-            .then(a.span.end.cmp(&b.span.end))
-            .then(a.code.cmp(&b.code))
-    });
-    out.dedup_by(|a, b| a.span == b.span && a.code == b.code && a.message == b.message);
+    out.retain(|diagnostic| options.reports(diagnostic));
+    sort(&mut out);
     out
 }
 
@@ -234,16 +279,21 @@ fn check_filter(filter: &Filter, out: &mut Vec<Diagnostic>) {
         ));
     }
 
-    if registry::is_regex_filter(&filter.name) && filter.args.iter().any(|a| a.is_plain_string()) {
-        out.push(Diagnostic::new(
-            Severity::Warning,
-            DiagnosticCode::PlainStringRegex,
-            alloc::format!(
-                "`{}` expects a `#\"…\"` regex literal, not a plain string",
-                filter.name
-            ),
-            filter.span,
-        ));
+    if registry::is_regex_filter(&filter.name) {
+        for arg in &filter.args {
+            let ValueKind::String(string) = &arg.kind else {
+                continue;
+            };
+            let body = string.raw.trim_matches('"');
+            if loses_a_backslash(body) {
+                out.push(Diagnostic::new(
+                    Severity::Warning,
+                    DiagnosticCode::PlainStringRegex,
+                    "a plain string drops the backslash of an escape like `\\.`; write `#\"…\"` or double it",
+                    arg.span,
+                ));
+            }
+        }
     }
 
     if registry::is_path_filter(&filter.name) {
@@ -291,9 +341,24 @@ fn is_home_relative(text: &str) -> bool {
     })
 }
 
+fn check_length(string: &StringValue, quotes: usize, span: Span, out: &mut Vec<Diagnostic>) {
+    let len = string.raw.len().saturating_sub(quotes);
+    if len > MAX_LITERAL_LEN {
+        out.push(Diagnostic::new(
+            Severity::Warning,
+            DiagnosticCode::LongLiteral,
+            alloc::format!(
+                "literal of {len} bytes; libsandbox rejects ones over {MAX_LITERAL_LEN}"
+            ),
+            span,
+        ));
+    }
+}
+
 fn check_value(value: &Value, out: &mut Vec<Diagnostic>) {
     match &value.kind {
         ValueKind::String(s) => {
+            check_length(s, 2, value.span, out);
             if s.decoded.chars().any(|c| c.is_control()) {
                 out.push(Diagnostic::new(
                     Severity::Warning,
@@ -309,7 +374,8 @@ fn check_value(value: &Value, out: &mut Vec<Diagnostic>) {
             }
         }
         ValueKind::Quote { value, .. } => check_value(value, out),
-        ValueKind::Regex(_) | ValueKind::Atom(_) | ValueKind::Other(_) => {}
+        ValueKind::Regex(s) => check_length(s, 3, value.span, out),
+        ValueKind::Atom(_) | ValueKind::Other(_) => {}
     }
 }
 

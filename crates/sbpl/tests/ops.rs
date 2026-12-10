@@ -1,7 +1,7 @@
 use sbpl::ops::registry::ArgKind;
 use sbpl::ops::{
-    analyze, decode_plain_body, decode_regex_body, quote, quote_regex, try_quote, DynamicKind,
-    Effect, Family, ValueKind,
+    analyze, decode_plain_body, decode_regex_body, escape_regex, quote, quote_regex, DynamicKind,
+    Effect, Family, QuoteError, ValueKind, MAX_LITERAL_LEN,
 };
 
 const PROFILE: &str = r#"
@@ -113,40 +113,112 @@ fn string_values_keep_raw_and_decoded_forms() {
 }
 
 #[test]
-fn canonical_quoting_roundtrips() {
-    for sample in [
-        "",
-        "plain",
-        "with \"quotes\"",
-        "back\\slash",
-        "tab\tnewline\n",
-        "ünïcode",
+fn quoting_roundtrips() {
+    for (text, quoted) in [
+        ("", r#""""#),
+        ("/a b;é", r#""/a b;é""#),
+        ("\"", r#""\"""#),
+        ("\\", r#""\\""#),
+        (r#"with "quotes""#, r#""with \"quotes\"""#),
     ] {
-        let quoted = quote(sample);
-        let body = quoted
-            .strip_prefix('"')
-            .and_then(|s| s.strip_suffix('"'))
-            .unwrap();
-        assert_eq!(decode_plain_body(body), sample, "sample: {sample:?}");
+        assert_eq!(quote(text).as_deref(), Ok(quoted));
+        assert_eq!(decode_plain_body(&quoted[1..quoted.len() - 1]), text);
     }
 }
 
 #[test]
-fn try_quote_rejects_control_characters() {
-    assert!(try_quote("ok").is_ok());
-    let error = try_quote("bell\u{7}").unwrap_err();
-    assert_eq!(error.character, '\u{7}');
+fn quoting_refuses_control_characters() {
+    for control in ('\0'..' ').chain('\u{7f}'..='\u{9f}') {
+        let expected = Err(QuoteError::ControlCharacter {
+            offset: 2,
+            character: control,
+        });
+        let text = format!("é{control}");
+        assert_eq!(quote(&text), expected);
+        assert_eq!(quote_regex(&text), expected);
+    }
 }
 
 #[test]
-fn regex_quoting_doubles_backslashes() {
-    assert_eq!(quote_regex("^/a\\.b$"), "#\"^/a\\\\.b$\"");
-    let body = quote_regex("^/a\\.b$")
-        .strip_prefix("#\"")
-        .and_then(|s| s.strip_suffix('"'))
-        .unwrap()
-        .to_string();
-    assert_eq!(decode_regex_body(&body), "^/a\\.b$");
+fn quoting_refuses_literals_that_libsandbox_would() {
+    let fits = "é".repeat(MAX_LITERAL_LEN / 2) + "a";
+    assert_eq!(fits.len(), MAX_LITERAL_LEN);
+    assert!(quote(&fits).is_ok() && quote_regex(&fits).is_ok());
+
+    let expected = Err(QuoteError::TooLong {
+        len: MAX_LITERAL_LEN + 1,
+    });
+    // Escapes count.
+    let over = fits[..MAX_LITERAL_LEN - 1].to_string() + "\"";
+    assert_eq!(over.len(), MAX_LITERAL_LEN);
+    assert_eq!(quote(&over), expected);
+    assert_eq!(quote_regex(&over), expected);
+}
+
+#[test]
+fn regex_quoting_keeps_backslashes_and_escapes_quotes_once() {
+    for (pattern, quoted) in [
+        (r"^/a\.b$", r##"#"^/a\.b$""##),
+        (r"^/x\\$", r##"#"^/x\\$""##),
+        (r#"a"b"#, r##"#"a\"b""##),
+        (r#"a\"b"#, r##"#"a\"b""##),
+        (r#"a\\"b"#, r##"#"a\\\"b""##),
+    ] {
+        assert_eq!(quote_regex(pattern).as_deref(), Ok(quoted), "{pattern}");
+        assert!(!sbpl::parse(quoted).has_errors(), "{pattern}");
+    }
+    for (pattern, ok) in [(r"\", false), (r"a\\", true), (r"a\\\", false)] {
+        let quoted = quote_regex(pattern);
+        assert_eq!(quoted.is_ok(), ok, "{pattern}");
+        assert!(ok || quoted == Err(QuoteError::TrailingBackslash));
+    }
+}
+
+#[test]
+fn regex_decoding_keeps_patterns_apart() {
+    assert_eq!(decode_regex_body(r"^/x\\$"), r"^/x\\$");
+    assert_eq!(decode_regex_body(r"^/x\$"), r"^/x\$");
+    assert_eq!(decode_regex_body(r#"a\"b\\\"c"#), r#"a"b\\"c"#);
+    assert_eq!(decode_regex_body(r"lone\"), r"lone\");
+
+    let signature = |literal: &str| {
+        let tree = sbpl::parse(literal);
+        analyze(&tree).rules[0].signature()
+    };
+    let rule = r##"(deny file-read* (regex #"^/a\.b\\$"))"##;
+    assert_eq!(signature(rule), r##"deny file-read* (regex #"^/a\.b\\$")"##);
+}
+
+#[test]
+fn escaped_text_matches_itself() {
+    assert_eq!(
+        escape_regex(r"/a.b*c[d]\(e){f}|g+h?^i$é"),
+        r"/a\.b\*c\[d\]\\\(e\)\{f\}\|g\+h\?\^i\$é"
+    );
+}
+
+#[test]
+fn computed_arguments_make_a_rule_dynamic() {
+    for (source, kinds) in [
+        (
+            r#"(allow file-read* (subpath (param "X")))"#,
+            &[DynamicKind::Param][..],
+        ),
+        (
+            r#"(deny default (with message (string-append (param "M") "x")))"#,
+            &[DynamicKind::StringAppend, DynamicKind::Param],
+        ),
+        (r#"(allow file-read* (subpath "/param"))"#, &[]),
+        (
+            "(allow file-read* (require-not (vnode-type DIRECTORY)))",
+            &[],
+        ),
+    ] {
+        let analysis = analyze(&sbpl::parse(source));
+        let found: Vec<_> = analysis.dynamics.iter().map(|d| d.kind).collect();
+        assert_eq!(found, kinds, "{source}");
+        assert_eq!(analysis.complete(), kinds.is_empty());
+    }
 }
 
 #[test]
@@ -205,30 +277,6 @@ fn nested_dynamics_in_fixture_profile_have_no_duplicates() {
     keys.sort();
     keys.dedup();
     assert_eq!(keys.len(), total);
-}
-
-fn quoted_body(text: &str) -> String {
-    let quoted = quote(text);
-    quoted[1..quoted.len() - 1].to_string()
-}
-
-#[test]
-fn control_characters_roundtrip_through_hex_escapes() {
-    for code in (0x00..=0x1f).chain([0x7f]) {
-        let ch = char::from_u32(code).unwrap();
-        for sample in [
-            format!("{ch}"),
-            format!("a{ch}b"),
-            format!("{ch};"),
-            format!("{ch}41"),
-        ] {
-            assert_eq!(
-                decode_plain_body(&quoted_body(&sample)),
-                sample,
-                "code {code:#04x}, sample {sample:?}"
-            );
-        }
-    }
 }
 
 #[test]
@@ -335,32 +383,6 @@ fn wildcards_and_combinators_are_told_apart() {
     assert_eq!(wildcards, [true, false]);
     let combinators: Vec<_> = rule.filters.iter().map(|f| f.is_combinator()).collect();
     assert_eq!(combinators, [true, false]);
-}
-
-#[test]
-fn quoting_helpers_agree_on_what_needs_escaping() {
-    use sbpl::ops::{needs_escaping, quote_path};
-    for (text, quoted) in [
-        ("", "\"\""),
-        ("/a b;é", "\"/a b;é\""),
-        ("\"", "\"\\\"\""),
-        ("\\", "\"\\\\\""),
-    ] {
-        assert_eq!(quote(text), quoted);
-        assert_eq!(quote_path(text).as_deref(), Ok(quoted));
-        assert_eq!(
-            needs_escaping(text),
-            quoted.len() > text.len() + 2,
-            "{text:?}"
-        );
-    }
-    for control in ('\0'..' ').chain(['\u{7f}']) {
-        let text = control.to_string();
-        assert!(needs_escaping(&text));
-        assert!(quote(&text).starts_with("\"\\"), "{control:?} is escaped");
-        assert_eq!(quote_path(&text).unwrap_err().character, control);
-    }
-    assert!(!needs_escaping("\u{80}"));
 }
 
 #[test]

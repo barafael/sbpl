@@ -73,10 +73,10 @@ impl Value {
     pub(crate) fn write_signature(&self, out: &mut String) {
         match &self.kind {
             ValueKind::String(s) => {
-                let _ = write!(out, "{}", quote(&s.decoded));
+                let _ = write!(out, "{}", display_string(&s.decoded));
             }
             ValueKind::Regex(s) => {
-                let _ = write!(out, "{}", quote_regex(&s.decoded));
+                let _ = write!(out, "{}", display_regex(&s.decoded));
             }
             ValueKind::Atom(a) => out.push_str(a),
             ValueKind::Call { head, items } => {
@@ -108,7 +108,7 @@ impl Value {
 }
 
 /// Convert a CST node to a value.
-pub fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
+pub(crate) fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
     let kind = match node.kind {
         crate::syntax::NodeKind::Str(kind) => {
             let raw = node.text(source);
@@ -190,26 +190,10 @@ pub fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
 /// Decode the body of a plain SBPL string.
 ///
 /// Recognised escapes are `\\`, `\"`, `\n`, `\t`, `\r`, `\0` and `\xNN[;]`
-/// (exactly two hex digits, optional `;` terminator), which is the form
-/// [`quote`] emits for other control characters. A `\x` without two hex
+/// (exactly two hex digits, optional `;` terminator). A `\x` without two hex
 /// digits decodes as a literal `x`. Unknown escapes keep the escaped
 /// character; SBPL inherits Scheme's permissive behaviour here.
 pub fn decode_plain_body(body: &str) -> String {
-    decode_with(body, EscapeMode::Plain)
-}
-
-/// Decode the body of a `#"…"` regex literal: `\\` and `\"` are unescaped,
-/// every other backslash sequence is preserved for the regex engine.
-pub fn decode_regex_body(body: &str) -> String {
-    decode_with(body, EscapeMode::Regex)
-}
-
-enum EscapeMode {
-    Plain,
-    Regex,
-}
-
-fn decode_with(body: &str, mode: EscapeMode) -> String {
     let mut out = String::with_capacity(body.len());
     let mut chars = body.chars();
     while let Some(ch) = chars.next() {
@@ -219,31 +203,61 @@ fn decode_with(body: &str, mode: EscapeMode) -> String {
         }
         match chars.next() {
             None => out.push('\\'),
-            Some('\\') => out.push('\\'),
-            Some('"') => out.push('"'),
-            Some(other) => match mode {
-                EscapeMode::Plain => match other {
-                    'n' => out.push('\n'),
-                    't' => out.push('\t'),
-                    'r' => out.push('\r'),
-                    '0' => out.push('\0'),
-                    'x' => match hex_escape(chars.as_str()) {
-                        Some((ch, consumed)) => {
-                            out.push(ch);
-                            chars = chars.as_str()[consumed..].chars();
-                        }
-                        // Fewer than two hex digits: keep `x` and let the
-                        // following characters decode as plain text.
-                        None => out.push('x'),
-                    },
-                    c => out.push(c),
-                },
-                EscapeMode::Regex => {
-                    // Preserve regex escapes such as `\.` or `\d`.
-                    out.push('\\');
-                    out.push(other);
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('0') => out.push('\0'),
+            Some('x') => match hex_escape(chars.as_str()) {
+                Some((ch, consumed)) => {
+                    out.push(ch);
+                    chars = chars.as_str()[consumed..].chars();
                 }
+                // Fewer than two hex digits: keep `x` and let the
+                // following characters decode as plain text.
+                None => out.push('x'),
             },
+            Some(other) => out.push(other),
+        }
+    }
+    out
+}
+
+/// Whether the body of a plain string holds an escape that
+/// [`decode_plain_body`] does not know, whose backslash is therefore lost.
+pub(crate) fn loses_a_backslash(body: &str) -> bool {
+    let mut chars = body.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\'
+            && !matches!(
+                chars.next(),
+                Some('\\' | '"' | 'n' | 't' | 'r' | '0' | 'x') | None
+            )
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Decode the body of a `#"…"` regex literal into its pattern.
+///
+/// A backslash and the character after it are regex syntax and are kept, so
+/// `\\` (a backslash) and `\$` (a dollar sign) stay different patterns. Only
+/// `\"` is unescaped.
+pub fn decode_regex_body(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut chars = body.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.next() {
+                Some('"') => out.push('"'),
+                next => {
+                    out.push('\\');
+                    out.extend(next);
+                }
+            }
+        } else {
+            out.push(ch);
         }
     }
     out
@@ -262,15 +276,89 @@ fn hex_escape(rest: &str) -> Option<(char, usize)> {
     Some((ch, consumed))
 }
 
-/// Canonical SBPL quoting.
+/// The longest string literal [`quote`] and [`quote_regex`] write, in bytes
+/// between the quotes.
 ///
-/// This is the primitive the emitter crates need. It escapes the characters
-/// that change tokenization (`\` and `"`) and the common control characters.
-/// Other control characters are emitted as `\xNN;` (two lowercase hex digits
-/// and a `;` terminator, so a following `;` stays unambiguous), which
-/// [`decode_plain_body`] reads back; use [`try_quote`]
-/// when the input must be rejected instead.
-pub fn quote(text: &str) -> String {
+/// `libsandbox` rejects the whole profile when one literal is longer. Two
+/// projects that measured it put the limit at 1023 and 1025; this is the
+/// lower.
+pub const MAX_LITERAL_LEN: usize = 1023;
+
+/// Why a value cannot be written as an SBPL literal.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum QuoteError {
+    /// What `libsandbox` reads for an escaped control character is not known,
+    /// and a wrong guess names a different path without any error.
+    #[error("control character U+{:04X} at byte {offset}", u32::from(*character))]
+    ControlCharacter { offset: usize, character: char },
+    /// The literal would be longer than [`MAX_LITERAL_LEN`].
+    #[error("literal of {len} bytes is over the limit of {MAX_LITERAL_LEN}")]
+    TooLong { len: usize },
+    /// A pattern ending in a lone backslash would escape its closing quote.
+    #[error("the pattern ends in a lone backslash")]
+    TrailingBackslash,
+}
+
+fn refuse_control_characters(text: &str) -> Result<(), QuoteError> {
+    match text.char_indices().find(|(_, c)| c.is_control()) {
+        Some((offset, character)) => Err(QuoteError::ControlCharacter { offset, character }),
+        None => Ok(()),
+    }
+}
+
+fn refuse_long(literal: String, quotes: usize) -> Result<String, QuoteError> {
+    let len = literal.len() - quotes;
+    if len > MAX_LITERAL_LEN {
+        Err(QuoteError::TooLong { len })
+    } else {
+        Ok(literal)
+    }
+}
+
+/// `text` as a string literal: `"…"`, with `\` and `"` escaped.
+///
+/// Text with a control character (C0, DEL or C1) is refused, and so is a
+/// literal over [`MAX_LITERAL_LEN`].
+pub fn quote(text: &str) -> Result<String, QuoteError> {
+    refuse_control_characters(text)?;
+    refuse_long(display_string(text), 2)
+}
+
+/// `pattern` as a regex literal: `#"…"`.
+///
+/// Backslashes are regex syntax and are written as they are; a `"` that is
+/// not escaped yet is escaped. The same texts are refused as by [`quote`],
+/// and so is a pattern that ends in a lone backslash.
+pub fn quote_regex(pattern: &str) -> Result<String, QuoteError> {
+    refuse_control_characters(pattern)?;
+    let trailing = pattern.len() - pattern.trim_end_matches('\\').len();
+    if trailing % 2 == 1 {
+        return Err(QuoteError::TrailingBackslash);
+    }
+    refuse_long(display_regex(pattern), 3)
+}
+
+/// `text` with every regex metacharacter escaped, so that inside a pattern it
+/// matches only itself. Pass the finished pattern to [`quote_regex`].
+pub fn escape_regex(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if matches!(
+            ch,
+            '\\' | '.' | '*' | '+' | '?' | '^' | '$' | '(' | ')' | '[' | ']' | '{' | '}' | '|'
+        ) {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// A string literal for showing any text, control characters included. Reads
+/// back through [`decode_plain_body`], but what `libsandbox` makes of the
+/// control characters is unknown: use [`quote`] to write a profile.
+pub(crate) fn display_string(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
     for ch in text.chars() {
@@ -291,14 +379,17 @@ pub fn quote(text: &str) -> String {
     out
 }
 
-/// Quote a `#"…"` regex literal. Backslashes are doubled so the regex engine
-/// sees exactly the intended pattern.
-pub fn quote_regex(pattern: &str) -> String {
+/// A regex literal for showing any pattern; see [`display_string`].
+pub(crate) fn display_regex(pattern: &str) -> String {
     let mut out = String::with_capacity(pattern.len() + 3);
     out.push_str("#\"");
-    for ch in pattern.chars() {
+    let mut chars = pattern.chars();
+    while let Some(ch) = chars.next() {
         match ch {
-            '\\' => out.push_str("\\\\"),
+            '\\' => {
+                out.push('\\');
+                out.push(chars.next().unwrap_or('\\'));
+            }
             '"' => out.push_str("\\\""),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
@@ -308,36 +399,4 @@ pub fn quote_regex(pattern: &str) -> String {
     }
     out.push('"');
     out
-}
-
-/// A control character that [`try_quote`] refuses to escape.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
-#[error("control character U+{:04X} at byte {offset}", u32::from(*character))]
-pub struct QuoteError {
-    pub offset: usize,
-    pub character: char,
-}
-
-/// Quoting that rejects control characters instead of inventing an escape.
-pub fn try_quote(text: &str) -> Result<String, QuoteError> {
-    for (offset, ch) in text.char_indices() {
-        if ch.is_ascii_control() {
-            return Err(QuoteError {
-                offset,
-                character: ch,
-            });
-        }
-    }
-    Ok(quote(text))
-}
-
-/// Quote a path, rejecting control characters. Convenience for emitter crates.
-pub fn quote_path(path: &str) -> Result<String, QuoteError> {
-    try_quote(path)
-}
-
-/// Whether a string needs any escaping at all.
-pub fn needs_escaping(text: &str) -> bool {
-    text.chars()
-        .any(|c| matches!(c, '\\' | '"') || c.is_ascii_control())
 }

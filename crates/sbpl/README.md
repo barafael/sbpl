@@ -3,7 +3,7 @@
 Lossless syntax and operation toolkit for Apple Sandbox Profile Language.
 
 ```rust
-use sbpl::{format::{format, FormatOptions, Style}, lint::{lint, LintOptions}, ops, parse};
+use sbpl::{check, format::{format, FormatOptions, Style}, lint::LintOptions, ops, parse};
 
 let source = std::fs::read_to_string("profile.sb")?;
 let tree = parse(&source);
@@ -21,9 +21,13 @@ for rule in &analysis.rules {
     println!("{}", ops::render_rule(rule));
 }
 
-// 3. Lint and format.
-let diagnostics = lint(&tree, &analysis, LintOptions::default());
+// 3. Syntax errors and lints, then format.
+let diagnostics = check(&source, &LintOptions::default());
 let canonical = format(&tree, FormatOptions { style: Style::Canonical, indent: 2, width: 100 });
+
+// 4. Literals for a profile of your own.
+let path = ops::quote(r#"/Users/me/"Notes""#)?;
+let temp = ops::quote_regex(&format!("^{}/[^/]*$", ops::escape_regex("/tmp/a.b")))?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
@@ -32,10 +36,10 @@ let canonical = format(&tree, FormatOptions { style: Style::Canonical, indent: 2
 | module | purpose |
 | --- | --- |
 | `syntax` | lexer, lossless CST, recursive-descent parser, spans, diagnostics |
-| `ops` | rules, operations, filters, modifiers, values, registry, analysis |
+| `ops` | rules, operations, filters, modifiers, values, literals, registry, analysis |
 | `lint` | stable diagnostic codes for operations and common mistakes |
 | `format` | `preserve` and `canonical` styles |
-| `diff` | order-insensitive structural rule diff |
+| `diff` | structural rule diff, with rules whose order changed |
 
 ## Guarantees
 

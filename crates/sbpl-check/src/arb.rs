@@ -8,7 +8,7 @@
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
-use sbpl::ops::{quote, quote_regex, Effect};
+use sbpl::ops::Effect;
 
 /// Operations used by generated rules. A small pool, so rules overlap.
 pub const OPERATIONS: &[&str] = &[
@@ -21,6 +21,17 @@ pub const OPERATIONS: &[&str] = &[
 
 /// Paths used by [`matchable_filter`]; nested, so filters overlap.
 pub const PATHS: &[&str] = &["/a", "/a/b", "/a/b/c", "/ab", "/d"];
+
+/// Any text as a string literal. `sbpl::ops::quote` refuses control
+/// characters, which a parser still has to cope with.
+fn string_literal(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// Any text as a regex literal that matches it, mostly.
+fn regex_literal(text: &str) -> String {
+    format!("#{}", string_literal(text))
+}
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Filter {
@@ -43,8 +54,8 @@ impl Filter {
     fn tokens(&self, out: &mut Vec<String>) {
         out.extend(["(".into(), self.name().into()]);
         match self {
-            Filter::Text(_, value) => out.push(quote(value)),
-            Filter::Regex(pattern) => out.push(quote_regex(pattern)),
+            Filter::Text(_, value) => out.push(string_literal(value)),
+            Filter::Regex(pattern) => out.push(regex_literal(pattern)),
             Filter::Combinator(_, filters) => filters.iter().for_each(|f| f.tokens(out)),
         }
         out.push(")".into());

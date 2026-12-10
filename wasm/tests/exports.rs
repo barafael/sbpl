@@ -266,17 +266,18 @@ fn probe_is_undetermined_on_parameters() {
 }
 
 #[test]
-fn quote_view_explains_refusals_in_utf16() {
-    let json = serde_json::to_value(view::quote_view("😀a\u{1}")).unwrap();
-    assert_eq!(json["strict"], Value::Null);
-    assert_eq!(json["strict_error"]["code_point"], 1);
-    assert_eq!(json["strict_error"]["offset"], 3);
-    assert_eq!(json["roundtrip"], true);
+fn quote_view_shows_literals_or_why_not() {
+    let json = serde_json::to_value(view::quote_view("a\u{1}")).unwrap();
+    for literal in ["string", "regex", "verbatim"] {
+        assert_eq!(json[literal]["text"], Value::Null);
+        assert_eq!(json[literal]["error"], "control character U+0001 at byte 1");
+    }
 
-    let json = serde_json::to_value(view::quote_view("say \"hi\" \\ é")).unwrap();
-    assert_eq!(json["strict"], "\"say \\\"hi\\\" \\\\ é\"");
-    assert_eq!(json["strict_error"], Value::Null);
-    assert_eq!(json["needs_escaping"], true);
+    let json = serde_json::to_value(view::quote_view(r#"say "hi" \."#)).unwrap();
+    assert_eq!(json["string"]["text"], r#""say \"hi\" \\.""#);
+    assert_eq!(json["regex"]["text"], r##"#"say \"hi\" \.""##);
+    assert_eq!(json["verbatim"]["text"], r##"#"say \"hi\" \\\.""##);
+    assert_eq!(json["string"]["error"], Value::Null);
 }
 
 #[test]

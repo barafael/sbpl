@@ -415,18 +415,12 @@ function renderQuote() {
   if (view.error) {
     $("quote-out").innerHTML = errorBox(view.error);
   } else {
-    const row = (term, value) => `<dt>${term}</dt><dd><code>${value}</code></dd>`;
+    const row = (term, literal) =>
+      `<dt>${term}</dt><dd>${literal.text !== null ? `<code>${code(literal.text)}</code>` : `<span class="error">refused: ${escapeHtml(literal.error)}</span>`}</dd>`;
     $("quote-out").innerHTML = [
-      row("string literal", code(view.quoted)),
-      row(
-        "strict",
-        view.strict !== null
-          ? code(view.strict)
-          : `<span class="error">refused: ${escapeHtml(view.strict_error.message)} (U+${view.strict_error.code_point.toString(16).toUpperCase().padStart(4, "0")} at ${view.strict_error.offset})</span>`,
-      ),
-      row("regex literal", code(view.regex)),
-      row("needs escaping", view.needs_escaping ? "yes" : "no"),
-      row("round trip", view.roundtrip ? "✓ decodes back to the input" : "✗ does not round-trip"),
+      row("string literal", view.string),
+      row("as a pattern", view.regex),
+      row("as verbatim text in a pattern", view.verbatim),
     ].join("");
   }
   $("decode-out").textContent = JSON.stringify(wasm.decode($("decode-input").value, $("decode-regex").checked));

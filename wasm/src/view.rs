@@ -127,12 +127,12 @@ pub fn document(source: &str, include_info: bool) -> DocumentView {
     let map = Utf16Map::new(source);
     let tree = sbpl::parse(source);
     let analysis = ops::analyze(&tree);
-    let options = LintOptions {
-        include_info,
-        deny_warnings: false,
-    };
+    let mut options = LintOptions::default();
+    if !include_info {
+        options = options.without_info();
+    }
     let mut diagnostics = tree.diagnostics.clone();
-    diagnostics.extend(lint(&tree, &analysis, options));
+    diagnostics.extend(lint(&tree, &analysis, &options));
     diagnostics.sort_by_key(|d| (d.span.start, d.span.end));
 
     DocumentView {
@@ -465,47 +465,40 @@ pub fn registry_view() -> RegistryView {
 
 #[derive(Serialize)]
 pub struct QuoteView {
-    /// `quote`: always succeeds, escaping control characters.
-    pub quoted: String,
-    /// `try_quote`: refuses control characters; `None` when it refused.
-    pub strict: Option<String>,
-    /// Why `try_quote` refused.
-    pub strict_error: Option<QuoteErrorView>,
-    pub regex: String,
-    pub needs_escaping: bool,
-    /// Decoding the quoted body gives the input back.
-    pub roundtrip: bool,
+    /// The input as a string literal.
+    pub string: LiteralView,
+    /// The input, taken as a pattern, as a regex literal.
+    pub regex: LiteralView,
+    /// A regex literal that matches exactly the input.
+    pub verbatim: LiteralView,
 }
 
+/// A literal, or why there is none.
 #[derive(Serialize)]
-pub struct QuoteErrorView {
-    pub message: String,
-    /// The refused character's code point.
-    pub code_point: u32,
-    /// UTF-16 offset of the refused character in the input.
-    pub offset: u32,
+pub struct LiteralView {
+    pub text: Option<String>,
+    pub error: Option<String>,
+}
+
+impl From<Result<String, ops::QuoteError>> for LiteralView {
+    fn from(result: Result<String, ops::QuoteError>) -> Self {
+        match result {
+            Ok(text) => Self {
+                text: Some(text),
+                error: None,
+            },
+            Err(error) => Self {
+                text: None,
+                error: Some(error.to_string()),
+            },
+        }
+    }
 }
 
 pub fn quote_view(text: &str) -> QuoteView {
-    let quoted = ops::quote(text);
-    let body = &quoted[1..quoted.len() - 1];
-    let (strict, strict_error) = match ops::try_quote(text) {
-        Ok(quoted) => (Some(quoted), None),
-        Err(err) => (
-            None,
-            Some(QuoteErrorView {
-                message: err.to_string(),
-                code_point: u32::from(err.character),
-                offset: Utf16Map::new(text).offset(err.offset),
-            }),
-        ),
-    };
     QuoteView {
-        roundtrip: ops::decode_plain_body(body) == text,
-        strict,
-        strict_error,
-        regex: ops::quote_regex(text),
-        needs_escaping: ops::needs_escaping(text),
-        quoted,
+        string: ops::quote(text).into(),
+        regex: ops::quote_regex(text).into(),
+        verbatim: ops::quote_regex(&ops::escape_regex(text)).into(),
     }
 }

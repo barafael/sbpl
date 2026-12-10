@@ -24,6 +24,7 @@ pub mod lint;
 pub mod ops;
 pub mod syntax;
 
+pub use lint::check;
 pub use syntax::{
     parse, Diagnostic, DiagnosticCode, Severity, Span, SyntaxNode, SyntaxTree, Token, TokenKind,
 };

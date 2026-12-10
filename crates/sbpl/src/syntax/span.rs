@@ -96,6 +96,7 @@ impl Severity {
 )]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(into = "&'static str"))]
+#[non_exhaustive]
 pub enum DiagnosticCode {
     // lexer
     #[strum(serialize = "lex.unterminated-string")]
@@ -145,6 +146,8 @@ pub enum DiagnosticCode {
     PlainStringRegex,
     #[strum(serialize = "lint.control-character")]
     ControlCharacter,
+    #[strum(serialize = "lint.long-literal")]
+    LongLiteral,
     #[strum(serialize = "lint.unsupported-marker")]
     UnsupportedMarker,
     #[strum(serialize = "lint.conflicting-default")]

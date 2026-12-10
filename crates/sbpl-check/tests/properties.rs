@@ -5,7 +5,8 @@ use proptest::sample::Index;
 use sbpl::diff::{diff, Privilege, RuleDiff};
 use sbpl::format::{format, FormatOptions, Style};
 use sbpl::ops::{
-    analyze, decode_plain_body, decode_regex_body, quote, quote_regex, try_quote, Effect, ValueKind,
+    analyze, decode_plain_body, decode_regex_body, escape_regex, quote, quote_regex, Effect,
+    QuoteError, ValueKind,
 };
 use sbpl::syntax::TokenKind;
 use sbpl_check::arb;
@@ -104,10 +105,19 @@ proptest! {
 
     // ----- quoting
 
-    /// A quoted string is one token that the analysis reads back unchanged.
+    /// Text is refused, or is one token that the analysis reads back
+    /// unchanged.
     #[test]
     fn quoted_text_survives_the_whole_stack(text in arb::text()) {
-        let quoted = quote(&text);
+        let control = text.char_indices().find(|(_, c)| c.is_control());
+        let quoted = match (quote(&text), control) {
+            (Ok(quoted), None) => quoted,
+            (Err(QuoteError::ControlCharacter { offset, character }), Some(first)) => {
+                prop_assert_eq!((offset, character), first);
+                return Ok(());
+            }
+            (got, want) => return Err(TestCaseError::fail(format!("{got:?} vs {want:?}"))),
+        };
         prop_assert_eq!(&decode_plain_body(&quoted[1..quoted.len() - 1]), &text);
 
         let source = format!("(allow file-read* (literal {quoted}))");
@@ -123,27 +133,32 @@ proptest! {
         }
     }
 
+    /// A pattern is refused, or is one token holding an equivalent pattern.
     #[test]
     fn quoted_regex_is_one_token_with_the_same_pattern(text in arb::text()) {
-        // `\n`, `\r` and `\t` stay escapes for the regex engine to read.
-        let pattern = text.replace(['\n', '\r', '\t'], "");
-        let quoted = quote_regex(&pattern);
+        let pattern: String = text.chars().filter(|c| !c.is_control()).collect();
+        let Ok(quoted) = quote_regex(&pattern) else {
+            prop_assert!(pattern.ends_with('\\'));
+            return Ok(());
+        };
         let tree = sbpl::parse(&quoted);
         prop_assert!(!tree.has_errors());
         prop_assert_eq!(tree.tokens().len(), 1);
         prop_assert_eq!(tree.tokens()[0].kind, TokenKind::Regex);
-        prop_assert_eq!(decode_regex_body(&quoted[2..quoted.len() - 1]), pattern);
+        let decoded = decode_regex_body(&quoted[2..quoted.len() - 1]);
+        // Escaping a quote is optional in a pattern, and dropped.
+        prop_assert_eq!(quote_regex(&decoded), Ok(quoted));
     }
 
-    /// `try_quote` refuses exactly the ASCII control characters, at the first.
+    /// Escaped text is a pattern for the text.
     #[test]
-    fn try_quote_refuses_exactly_control_characters(text in arb::text()) {
-        let control = text.char_indices().find(|(_, c)| c.is_ascii_control());
-        match (try_quote(&text), control) {
-            (Ok(quoted), None) => prop_assert_eq!(quoted, quote(&text)),
-            (Err(err), Some(first)) => prop_assert_eq!((err.offset, err.character), first),
-            (got, want) => prop_assert!(false, "{:?} vs {:?}", got, want),
+    fn escaped_text_is_a_pattern_for_itself(text in arb::text()) {
+        let mut chars = escape_regex(&text).chars().collect::<Vec<_>>().into_iter();
+        let mut unescaped = String::new();
+        while let Some(c) = chars.next() {
+            unescaped.push(if c == '\\' { chars.next().unwrap() } else { c });
         }
+        prop_assert_eq!(unescaped, text);
     }
 
     // ----- diff

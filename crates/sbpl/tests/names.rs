@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 use sbpl::diff::Privilege;
 use sbpl::ops::registry::{ArgKind, Family};
-use sbpl::ops::{try_quote, DynamicKind, Effect};
+use sbpl::ops::{quote, DynamicKind, Effect};
 use sbpl::syntax::{DiagnosticCode, QuoteKind, Severity, TokenKind};
 use strum::IntoEnumIterator;
 
@@ -43,7 +43,7 @@ fn string_forms_match_the_published_names() {
 
 #[test]
 fn quote_error_is_an_error_with_a_message() {
-    let err = try_quote("a\u{7}").unwrap_err();
+    let err = quote("a\u{7}").unwrap_err();
     let as_error: &dyn std::error::Error = &err;
     assert_eq!(as_error.to_string(), "control character U+0007 at byte 1");
 }

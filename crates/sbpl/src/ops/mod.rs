@@ -12,9 +12,11 @@ pub mod registry;
 
 pub use registry::{Family, FilterInfo, OperationInfo};
 pub use value::{
-    decode_plain_body, decode_regex_body, needs_escaping, quote, quote_path, quote_regex,
-    try_quote, QuoteError, StringValue, Value, ValueKind,
+    decode_plain_body, decode_regex_body, escape_regex, quote, quote_regex, QuoteError,
+    StringValue, Value, ValueKind, MAX_LITERAL_LEN,
 };
+
+pub(crate) use value::loses_a_backslash;
 
 use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
@@ -160,6 +162,7 @@ impl Rule {
 #[strum(serialize_all = "kebab-case")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(into = "&'static str"))]
+#[non_exhaustive]
 pub enum DynamicKind {
     Import,
     Define,
@@ -299,6 +302,8 @@ impl Walker {
                 let (rule, diagnostics) = parse_rule(node, source);
                 self.analysis.rules.push(rule);
                 self.analysis.diagnostics.extend(diagnostics);
+                // `(param …)` and the like as arguments.
+                self.scan_dynamics(node, source);
             }
             "version" => {
                 let value = node

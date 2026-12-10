@@ -5,7 +5,6 @@
 //! file access. Every entry records how often it was observed; nothing is
 //! presented as an authoritative Apple list.
 
-use alloc::string::String;
 use alloc::vec::Vec;
 
 use strum::{Display, EnumString, IntoStaticStr};
@@ -144,9 +143,9 @@ pub fn is_known_filter(name: &str) -> bool {
 /// unsure.
 pub fn family_of(name: &str) -> Family {
     let base = name.strip_suffix('*').unwrap_or(name);
-    if base.starts_with("file-") {
+    if base == "file" || base.starts_with("file-") {
         Family::File
-    } else if base.starts_with("mach-") {
+    } else if base == "mach" || base.starts_with("mach-") {
         Family::Mach
     } else if base.starts_with("ipc") {
         Family::Ipc
@@ -234,14 +233,4 @@ fn edit_distance(a: &str, b: &str, limit: usize) -> usize {
         core::mem::swap(&mut previous, &mut current);
     }
     previous[b.len()]
-}
-
-/// Human list of operation names, one per line (used in errors).
-pub fn operation_names() -> String {
-    let mut out = String::new();
-    for info in OPERATIONS {
-        out.push_str(info.name);
-        out.push('\n');
-    }
-    out
 }

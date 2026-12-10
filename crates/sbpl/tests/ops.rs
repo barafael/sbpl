@@ -264,3 +264,154 @@ fn datum_comments_are_not_rule_parts() {
         Some("1")
     );
 }
+
+#[test]
+fn dynamic_constructs_are_recognised_by_head() {
+    use DynamicKind as K;
+    for (head, kind) in [
+        ("import", K::Import),
+        ("define", K::Define),
+        ("define-syntax", K::Define),
+        ("lambda", K::Lambda),
+        ("let*", K::Let),
+        ("param", K::Param),
+        ("macro", K::Macro),
+        ("set!", K::Assignment),
+        ("when", K::Conditional),
+        ("string-append", K::StringAppend),
+    ] {
+        let analysis = analyze(&sbpl::parse(&format!("({head} x)")));
+        let kinds: Vec<_> = analysis.dynamics.iter().map(|d| d.kind).collect();
+        assert_eq!(kinds, [kind], "{head}");
+        assert_eq!(analysis.dynamic_of(kind).count(), 1);
+        let other = if kind == K::Import { K::Let } else { K::Import };
+        assert_eq!(analysis.dynamic_of(other).count(), 0);
+    }
+}
+
+#[test]
+fn rules_inside_begin_count() {
+    let analysis = analyze(&sbpl::parse("(begin (allow signal) (begin (deny signal)))"));
+    assert_eq!(analysis.rules.len(), 2);
+    assert!(analysis.complete());
+}
+
+#[test]
+fn signatures_render_every_kind_of_value() {
+    let source = "(allow sysctl-read signal signal \
+        (foo \"a\\\"b\" #\"x.y\" atom 'q (call 1 (2 3)) () (require-not (literal \"/z\"))) \
+        (with message \"m\" 4))";
+    let analysis = analyze(&sbpl::parse(source));
+    let rule = &analysis.rules[0];
+    assert_eq!(
+        rule.signature(),
+        "allow signal sysctl-read \
+         (foo \"a\\\"b\" #\"x.y\" atom 'q (call 1 (2 3)) () (require-not (literal \"/z\"))) \
+         (with message \"m\" 4)"
+    );
+    assert_eq!(rule.modifiers[0].signature(), "message \"m\" 4");
+    let args = &rule.filters[0].args;
+    assert_eq!(args[4].signature(), "(call 1 (2 3))");
+    assert_eq!(args.iter().filter(|a| a.is_regex()).count(), 1);
+    assert_eq!(args.iter().filter(|a| a.is_plain_string()).count(), 1);
+    assert_eq!(
+        sbpl::ops::render_rule(rule).split(" (foo").next(),
+        Some("(allow sysctl-read signal signal")
+    );
+}
+
+#[test]
+fn wildcards_and_combinators_are_told_apart() {
+    let analysis = analyze(&sbpl::parse(
+        "(allow file-read* signal (require-any (literal \"/a\")) (literal \"/b\"))",
+    ));
+    let rule = &analysis.rules[0];
+    let wildcards: Vec<_> = rule.operations.iter().map(|o| o.wildcard()).collect();
+    assert_eq!(wildcards, [true, false]);
+    let combinators: Vec<_> = rule.filters.iter().map(|f| f.is_combinator()).collect();
+    assert_eq!(combinators, [true, false]);
+}
+
+#[test]
+fn quoting_helpers_agree_on_what_needs_escaping() {
+    use sbpl::ops::{needs_escaping, quote_path};
+    for (text, quoted) in [
+        ("", "\"\""),
+        ("/a b;é", "\"/a b;é\""),
+        ("\"", "\"\\\"\""),
+        ("\\", "\"\\\\\""),
+    ] {
+        assert_eq!(quote(text), quoted);
+        assert_eq!(quote_path(text).as_deref(), Ok(quoted));
+        assert_eq!(
+            needs_escaping(text),
+            quoted.len() > text.len() + 2,
+            "{text:?}"
+        );
+    }
+    for control in ('\0'..' ').chain(['\u{7f}']) {
+        let text = control.to_string();
+        assert!(needs_escaping(&text));
+        assert!(quote(&text).starts_with("\"\\"), "{control:?} is escaped");
+        assert_eq!(quote_path(&text).unwrap_err().character, control);
+    }
+    assert!(!needs_escaping("\u{80}"));
+}
+
+#[test]
+fn registry_lookups_and_families() {
+    use sbpl::ops::registry as reg;
+    assert!(!reg::filters().is_empty() && !reg::modifiers().is_empty());
+    for modifier in reg::modifiers() {
+        assert!(reg::is_known_modifier(modifier.name));
+        assert!(reg::lookup_modifier(modifier.name).is_some_and(|m| m.name == modifier.name));
+    }
+    assert!(reg::is_known_modifier("send-signal"));
+    assert!(!reg::is_known_modifier("nonsense"));
+    for name in ["subpath", "require-any"] {
+        assert!(reg::is_known_filter(name), "{name}");
+    }
+    assert!(!reg::is_known_filter("nonsense"));
+    for (name, family) in [
+        ("file*", Family::File),
+        ("file-read*", Family::File),
+        ("mach*", Family::Mach),
+        ("mach-lookup", Family::Mach),
+        ("ipc-posix-shm", Family::Ipc),
+        ("iokit-open", Family::Iokit),
+        ("sysctl*", Family::Sysctl),
+        ("syscall-unix", Family::Syscall),
+        ("process-fork", Family::Process),
+        ("network*", Family::Network),
+        ("socket-option-set", Family::Network),
+        ("system-socket", Family::System),
+        ("filesystem", Family::Other),
+        ("signal", Family::Other),
+    ] {
+        assert_eq!(reg::family_of(name), family, "{name}");
+    }
+}
+
+/// Suggestions are the known names within two edits, nearest first.
+#[test]
+fn suggestions_are_bounded_by_edit_distance() {
+    use sbpl::ops::registry::{suggest_filter, suggest_operation};
+    for typo in [
+        "mach-lookup",   // exact
+        "mach-lookupx",  // insertion
+        "mach-lokup",    // deletion
+        "mach-lookap",   // substitution
+        "mahc-lookup",   // transposition: two edits
+        "xxmach-lookup", // two insertions
+        "ch-lookup",     // two deletions
+    ] {
+        assert_eq!(suggest_operation(typo, 1), ["mach-lookup"], "{typo}");
+    }
+    for far in ["xxxmach-lookup", "h-lookup", "xxxh-lookup", ""] {
+        assert!(!suggest_operation(far, 9).contains(&"mach-lookup"), "{far}");
+    }
+    assert_eq!(suggest_filter("subpth", 1), ["subpath"]);
+    assert!(
+        suggest_operation("file-read-dat", 9).len() >= suggest_operation("file-read-dat", 1).len()
+    );
+}

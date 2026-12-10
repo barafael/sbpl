@@ -70,7 +70,7 @@ pub struct Filter {
 
 impl Filter {
     pub fn is_combinator(&self) -> bool {
-        registry::is_combinator(&self.name) || !self.nested.is_empty()
+        registry::is_combinator(&self.name)
     }
 
     pub fn signature(&self) -> String {
@@ -151,23 +151,6 @@ impl Rule {
             out.push_str(" (with ");
             out.push_str(&modifier);
             out.push(')');
-        }
-        out
-    }
-
-    /// A stable hash-free identity for diffing: effect plus operation set.
-    pub fn operation_key(&self) -> String {
-        let mut ops: Vec<&str> = self.operations.iter().map(|o| o.name.as_str()).collect();
-        ops.sort_unstable();
-        ops.dedup();
-        let mut out = String::new();
-        out.push_str(self.effect.as_str());
-        if self.default {
-            out.push_str(" default");
-        }
-        for op in ops {
-            out.push(' ');
-            out.push_str(op);
         }
         out
     }

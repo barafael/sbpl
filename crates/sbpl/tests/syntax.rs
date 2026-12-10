@@ -214,4 +214,6 @@ fn datums_skip_datum_comments() {
     let datums: Vec<&str> = list.datums().map(|n| n.text(source)).collect();
     assert_eq!(datums, ["allow", "file-read*"]);
     assert_eq!(list.head_atom(source), Some("allow"));
+    assert!(list.is_list() && !list.children[1].is_list());
+    assert!(list.children[1].is_atom() && !list.is_atom());
 }

@@ -160,20 +160,9 @@ pub fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
                     .skip(1)
                     .map(|child| value_from_node(child, source))
                     .collect();
-                match head {
-                    "param"
-                    | "string-append"
-                    | "require-all"
-                    | "require-any"
-                    | "require-not"
-                    | "require-entitlement" => ValueKind::Call {
-                        head: head.into(),
-                        items,
-                    },
-                    _ => ValueKind::Call {
-                        head: head.into(),
-                        items,
-                    },
+                ValueKind::Call {
+                    head: head.into(),
+                    items,
                 }
             } else {
                 ValueKind::List(
@@ -292,7 +281,7 @@ pub fn quote(text: &str) -> String {
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
             '\0' => out.push_str("\\0"),
-            c if (c as u32) < 0x20 || (c as u32) == 0x7f => {
+            c if c.is_ascii_control() => {
                 let _ = write!(out, "\\x{:02x};", c as u32);
             }
             c => out.push(c),
@@ -332,7 +321,7 @@ pub struct QuoteError {
 /// Quoting that rejects control characters instead of inventing an escape.
 pub fn try_quote(text: &str) -> Result<String, QuoteError> {
     for (offset, ch) in text.char_indices() {
-        if (ch as u32) < 0x20 || (ch as u32) == 0x7f {
+        if ch.is_ascii_control() {
             return Err(QuoteError {
                 offset,
                 character: ch,
@@ -349,14 +338,6 @@ pub fn quote_path(path: &str) -> Result<String, QuoteError> {
 
 /// Whether a string needs any escaping at all.
 pub fn needs_escaping(text: &str) -> bool {
-    text.chars().any(|c| {
-        c == '\\'
-            || c == '"'
-            || c == '\n'
-            || c == '\r'
-            || c == '\t'
-            || c == '\0'
-            || (c as u32) < 0x20
-            || (c as u32) == 0x7f
-    })
+    text.chars()
+        .any(|c| matches!(c, '\\' | '"') || c.is_ascii_control())
 }

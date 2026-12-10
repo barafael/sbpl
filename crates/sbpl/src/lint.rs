@@ -104,8 +104,7 @@ pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: LintOptions) -> Vec
             continue;
         }
         let signature = rule.signature();
-        if let Some(first) = seen.iter().find(|s| **s == signature) {
-            let _ = first;
+        if seen.contains(&signature) {
             out.push(Diagnostic::new(
                 Severity::Warning,
                 DiagnosticCode::DuplicateRule,
@@ -177,9 +176,9 @@ fn check_rule(rule: &Rule, out: &mut Vec<Diagnostic>) {
     if rule.effect == crate::ops::Effect::Allow
         && rule.filters.is_empty()
         && rule.operations.iter().any(|op| {
-            let family = registry::family_of(&op.name);
-            family == registry::Family::File
-                && (op.name.starts_with("file-read") || op.name.starts_with("file-write"))
+            op.name == "file*"
+                || op.name.starts_with("file-read")
+                || op.name.starts_with("file-write")
         })
     {
         out.push(Diagnostic::new(
@@ -251,6 +250,10 @@ fn check_filter(filter: &Filter, out: &mut Vec<Diagnostic>) {
 
     if registry::is_path_filter(&filter.name) {
         for arg in &filter.args {
+            // An atom is a variable: its value is not known here.
+            if matches!(arg.kind, ValueKind::Atom(_)) {
+                continue;
+            }
             let Some(text) = arg.as_str() else { continue };
             if text.is_empty() {
                 continue;
@@ -317,7 +320,6 @@ fn is_absolute_or_dynamic(text: &str) -> bool {
         || text.starts_with('$')
         || text.starts_with('%')
         || text.starts_with('@')
-        || text.starts_with("{{")
         || text.starts_with("{%")
         || text.contains("{{")
         || text.contains("${")

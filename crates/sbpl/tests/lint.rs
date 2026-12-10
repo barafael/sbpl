@@ -153,3 +153,146 @@ fn home_variable_paths_are_flagged() {
         );
     }
 }
+
+/// Every lint on the line where it belongs, and nothing else.
+#[test]
+fn each_lint_fires_exactly_where_it_should() {
+    use DiagnosticCode as C;
+    let cases: &[(&str, &[C])] = &[
+        ("(version 1)", &[]),
+        ("(version 1) (version 1)", &[C::DuplicateVersion]),
+        (
+            "(version 1) (version 1) (version 1)",
+            &[C::DuplicateVersion; 2],
+        ),
+        ("(allow default)", &[]),
+        ("(allow default) (deny signal)", &[]),
+        ("(deny default) (allow signal)", &[]),
+        ("(allow default) (deny default)", &[C::ConflictingDefault]),
+        ("(deny default) (deny default)", &[C::DuplicateDefault]),
+        (
+            "(deny default) (deny default) (deny default)",
+            &[C::DuplicateDefault],
+        ),
+        ("(allow signal) (allow signal)", &[C::DuplicateRule]),
+        ("(allow signal) (deny signal)", &[]),
+        // Unfiltered file access.
+        ("(allow file*)", &[C::OperationWithoutFilters]),
+        ("(allow file-read-data)", &[C::OperationWithoutFilters]),
+        ("(allow file-write*)", &[C::OperationWithoutFilters]),
+        ("(deny file-write*)", &[]),
+        ("(allow file-ioctl)", &[]),
+        ("(allow mach-lookup)", &[]),
+        // Literals where an operation belongs.
+        ("(allow \"signal\" signal)", &[C::MissingOperation]),
+        ("(allow 'signal signal)", &[C::MissingOperation]),
+        // Modifiers, known in the corpus or not.
+        ("(allow signal (with report))", &[]),
+        ("(allow signal (with no-log))", &[]),
+        ("(allow signal (with nonsense))", &[C::UnknownModifier]),
+        ("(allow signal (with no-sandbox))", &[C::NoSandboxModifier]),
+        // Nested filters are checked too.
+        (
+            "(allow file-read* (require-any (require-not (literal \"a\"))))",
+            &[C::RelativePath],
+        ),
+        (
+            "(allow file-read* (require-any (subpathh \"/a\")))",
+            &[C::UnknownFilter],
+        ),
+        // Control characters, also inside calls.
+        (
+            "(allow file-read* (literal \"/a\\tb\"))",
+            &[C::ControlCharacter],
+        ),
+        (
+            "(allow file-read* (literal (string-append \"/a\\tb\" \"/c\")))",
+            &[C::ControlCharacter],
+        ),
+    ];
+    for (source, expected) in cases {
+        let tree = sbpl::parse(source);
+        let found: Vec<_> = lint(
+            &tree,
+            &analyze(&tree),
+            LintOptions {
+                include_info: false,
+                ..LintOptions::default()
+            },
+        )
+        .into_iter()
+        .map(|d| d.code)
+        .filter(|code| *code != C::DynamicConstruct)
+        .collect();
+        assert_eq!(&found, expected, "{source}");
+    }
+}
+
+#[test]
+fn path_arguments_may_be_absolute_dynamic_or_variables() {
+    let relative = |arg: &str| {
+        codes(&format!("(allow file-read* (subpath {arg}))"))
+            .contains(&DiagnosticCode::RelativePath)
+    };
+    for path in [
+        "/a",
+        "$VAR/a",
+        "%d/a",
+        "@x@/a",
+        "{{ x }}/a",
+        "{% x %}/a",
+        "a{{ x }}",
+        "a/${X}",
+        "",
+    ] {
+        assert!(!relative(&format!("\"{path}\"")), "{path}");
+    }
+    for path in ["a", "a/b", "./a", "{x}/a"] {
+        assert!(relative(&format!("\"{path}\"")), "{path}");
+    }
+    // A variable or a computed path is not a relative path.
+    assert!(!relative("home"));
+    assert!(!relative("(param \"HOME\")"));
+}
+
+#[test]
+fn messages_list_suggestions_best_first() {
+    let tree = sbpl::parse("(allow file-read-dat (subpth \"/a\"))");
+    let messages: Vec<String> = lint(&tree, &analyze(&tree), LintOptions::default())
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert!(
+        messages[0].starts_with("unknown operation `file-read-dat` (did you mean `file-read-data`"),
+        "{messages:?}"
+    );
+    assert!(
+        messages[1].starts_with("unknown filter `subpth` (did you mean `subpath`"),
+        "{messages:?}"
+    );
+
+    let tree = sbpl::parse("(allow signal signal) (allow signal)");
+    let messages: Vec<String> = lint(&tree, &analyze(&tree), LintOptions::default())
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert_eq!(messages, ["duplicate rule: (allow signal)"]);
+}
+
+#[test]
+fn info_is_optional() {
+    let info = |source: &str, include_info| {
+        let tree = sbpl::parse(source);
+        let options = LintOptions {
+            include_info,
+            ..LintOptions::default()
+        };
+        lint(&tree, &analyze(&tree), options).len()
+    };
+    assert_eq!((info("", true), info("", false)), (1, 0));
+    assert_eq!(
+        (info("(param \"x\")", true), info("(param \"x\")", false)),
+        (1, 0)
+    );
+    assert_eq!(info("(deny default)", true), 0);
+}

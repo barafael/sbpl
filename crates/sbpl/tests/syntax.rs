@@ -302,3 +302,67 @@ fn tree_accessors() {
     assert_eq!(inside, ["a", ")"]);
     assert_eq!(tree.into_source(), source);
 }
+
+/// Nesting of any kind is bounded, so no input overflows the stack; parsing
+/// resumes after the part that is too deep.
+#[test]
+fn deep_nesting_is_reported_rather_than_crashing() {
+    for prefix in ["'", "`", ",", ",@", "#;", "' ", "#; ; c\n", "(", "[", "('"] {
+        let source = format!("{}a", prefix.repeat(100_000));
+        let tree = sbpl::parse(&source);
+        assert_eq!(tree.to_string(), source);
+        let limit = tree
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == DiagnosticCode::DepthLimit);
+        assert_eq!(limit.count(), 1, "{prefix}");
+        sbpl::ops::analyze(&tree);
+        for style in [
+            sbpl::format::Style::Canonical,
+            sbpl::format::Style::Preserve,
+        ] {
+            let options = sbpl::format::FormatOptions {
+                style,
+                ..Default::default()
+            };
+            let once = sbpl::format::format(&tree, options);
+            let twice = sbpl::format::format(&sbpl::parse(&once), options);
+            assert!(once == twice, "{prefix} {style:?}");
+        }
+    }
+    for (open, close) in [("(", ")"), ("[", "]")] {
+        let source = format!("{}{} (allow signal)", open.repeat(300), close.repeat(300));
+        let tree = sbpl::parse(&source);
+        assert_eq!(tree.root.children.len(), 2);
+        assert_eq!(sbpl::ops::analyze(&tree).rules.len(), 1);
+        let ok = format!("{}{}", open.repeat(200), close.repeat(200));
+        assert!(!sbpl::parse(&ok).has_errors());
+    }
+}
+
+#[test]
+fn spans_and_diagnostics_locate_themselves() {
+    use sbpl::syntax::Span;
+    let span = Span::new(2, 5);
+    assert_eq!((span.len(), span.is_empty()), (3, false));
+    assert_eq!((Span::empty(4).len(), Span::empty(4).is_empty()), (0, true));
+    assert_eq!(format!("{span:?}"), "2..5");
+
+    let source = "a\né )";
+    let tree = sbpl::parse(source);
+    let diagnostic = &tree.diagnostics[0];
+    assert_eq!(diagnostic.location(source), (2, 3));
+    assert!(diagnostic.to_string().contains(&diagnostic.message));
+}
+
+#[test]
+fn names_and_token_helpers() {
+    use sbpl::syntax::{describe_token, tokenize, tokens_to_string, Delimiter};
+    assert_eq!(Delimiter::Paren.as_str(), "paren");
+    assert_eq!(Delimiter::Bracket.as_str(), "bracket");
+    assert_eq!(describe_token(TokenKind::OpenParen), "open-paren");
+    let source = "(a \"b\") ; c";
+    let tokens = tokenize(source);
+    assert_eq!(tokens.len(), 7);
+    assert_eq!(tokens_to_string(source, &tokens), source);
+}

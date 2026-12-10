@@ -119,6 +119,7 @@ impl<'a> Parser<'a> {
                 };
                 SyntaxNode::new(kind, token.span)
             }
+            kind if is_prefix(kind) && depth >= MAX_DEPTH => self.recover_prefixes(token),
             TokenKind::Quote
             | TokenKind::QuasiQuote
             | TokenKind::Unquote
@@ -133,6 +134,7 @@ impl<'a> Parser<'a> {
                 let child = self.parse_node(depth + 1);
                 let span = Span::new(token.span.start, child.span.end);
                 let mut node = SyntaxNode::new(NodeKind::Quote(quote), span);
+                node.closed = child.closed;
                 node.children.push(child);
                 node
             }
@@ -141,6 +143,7 @@ impl<'a> Parser<'a> {
                 let child = self.parse_node(depth + 1);
                 let span = Span::new(token.span.start, child.span.end.max(token.span.end));
                 let mut node = SyntaxNode::new(NodeKind::DatumComment, span);
+                node.closed = child.closed;
                 node.children.push(child);
                 node
             }
@@ -154,6 +157,26 @@ impl<'a> Parser<'a> {
                 SyntaxNode::new(NodeKind::Error, token.span)
             }
         }
+    }
+
+    /// Consume a run of too-deep prefixes without recursing. The datum they
+    /// apply to becomes a sibling.
+    fn recover_prefixes(&mut self, first: Token) -> SyntaxNode {
+        let mut end = first.span.end;
+        while let Some(t) = self.peek().filter(|t| is_prefix(t.kind)) {
+            end = t.span.end;
+            self.pos += 1;
+            self.skip_trivia();
+        }
+        self.diagnostics.push(Diagnostic::new(
+            Severity::Error,
+            DiagnosticCode::DepthLimit,
+            "nesting depth limit reached; quotes were skipped",
+            first.span,
+        ));
+        let mut node = SyntaxNode::new(NodeKind::Error, Span::new(first.span.start, end));
+        node.closed = false;
+        node
     }
 
     /// End of the last non-trivia token consumed so far.
@@ -246,17 +269,24 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        let _ = delimiter;
         let span = Span::new(open.span.start, end);
-        let mut node = SyntaxNode::new(NodeKind::List(Delimiter::Paren), span);
-        node.kind = match delimiter {
-            Delimiter::Paren => NodeKind::List(Delimiter::Paren),
-            Delimiter::Bracket => NodeKind::List(Delimiter::Bracket),
-        };
+        let mut node = SyntaxNode::new(NodeKind::List(delimiter), span);
         node.children.push(SyntaxNode::new(NodeKind::Error, span));
         node.closed = false;
         node
     }
+}
+
+/// Whether the token applies to the datum after it.
+fn is_prefix(kind: TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::Quote
+            | TokenKind::QuasiQuote
+            | TokenKind::Unquote
+            | TokenKind::UnquoteSplicing
+            | TokenKind::DatumComment
+    )
 }
 
 /// Parse and return the token stream as a diagnostic-friendly string.

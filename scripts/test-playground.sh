@@ -11,7 +11,7 @@ cargo clippy --manifest-path wasm/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path wasm/Cargo.toml
 
 scripts/build-playground.sh
-node --test www/tests/
+node --test 'www/tests/*.test.mjs'
 
 if [[ -n "${CHROME:-}" ]] || command -v chromium >/dev/null || command -v chromium-browser >/dev/null \
     || command -v google-chrome >/dev/null || command -v google-chrome-stable >/dev/null; then

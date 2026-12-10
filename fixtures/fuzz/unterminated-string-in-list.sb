@@ -1,0 +1,2 @@
+(allow file-read* (literal "/a
+   b

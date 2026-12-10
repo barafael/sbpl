@@ -156,6 +156,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sbpl-check"
+version = "0.1.0"
+dependencies = [
+ "sbpl",
+ "serde",
+ "strum",
+]
+
+[[package]]
 name = "sbpl-cli"
 version = "0.1.0"
 dependencies = [
@@ -310,6 +319,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "sbpl",
+ "sbpl-check",
  "thiserror",
 ]
 

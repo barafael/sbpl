@@ -11,5 +11,6 @@ path = "src/main.rs"
 
 [dependencies]
 sbpl = { workspace = true }
+sbpl-check = { path = "../sbpl-check" }
 clap = { version = "4", features = ["derive", "env"] }
 thiserror = { workspace = true, features = ["std"] }

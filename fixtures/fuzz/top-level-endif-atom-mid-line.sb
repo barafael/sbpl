@@ -1,0 +1,3 @@
+(allow a (require-not (b)))#endif
+
+(allow c)

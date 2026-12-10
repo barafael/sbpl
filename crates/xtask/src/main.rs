@@ -5,6 +5,7 @@
 //!   cargo run -p xtask -- census        [--corpus DIR] [--limit N]
 //!   cargo run -p xtask -- check-corpus  [--corpus DIR] [--skip-fmt] [--limit N]
 //!   cargo run -p xtask -- mine-corpus   [--corpus DIR] [--out FILE]
+//!   cargo run -p xtask -- fuzz          [--seed S] [--cases N] [--dir DIR]... [--save DIR]
 //!
 //! `--corpus` defaults to `$SBPL_CORPUS_DIR`, then to the local corpus path.
 
@@ -52,6 +53,27 @@ enum Task {
     },
     /// Show where canonical formatting of one file is not idempotent.
     FmtDebug { file: PathBuf },
+    /// Mutation-fuzz the fixtures against every invariant; fail on any break.
+    Fuzz(FuzzArgs),
+}
+
+#[derive(clap::Args)]
+struct FuzzArgs {
+    /// Campaign seed; case `n` of a seed is always the same input.
+    #[arg(long, default_value_t = 0x5b91)]
+    seed: u64,
+    /// First case number.
+    #[arg(long, default_value_t = 0)]
+    start: u32,
+    /// Cases per file.
+    #[arg(long, default_value_t = 200)]
+    cases: u32,
+    /// Directories whose files seed the mutations.
+    #[arg(long = "dir", default_values = ["fixtures/edge", "fixtures/corpus-lite"])]
+    dirs: Vec<PathBuf>,
+    /// Shrink each failure and write it to this directory.
+    #[arg(long)]
+    save: Option<PathBuf>,
 }
 
 #[derive(clap::Args)]
@@ -109,6 +131,7 @@ fn main() -> ExitCode {
         Task::CheckCorpus { corpus, skip_fmt } => check_corpus(&corpus, skip_fmt),
         Task::MineCorpus { corpus, out } => mine_corpus(&corpus, &out),
         Task::FmtDebug { file } => fmt_debug(&file),
+        Task::Fuzz(args) => fuzz(&args),
     };
     result.unwrap_or_else(|err| {
         eprintln!("xtask: {}", report(&err));
@@ -646,4 +669,65 @@ fn fmt_debug(path: &Path) -> Result<ExitCode, XtaskError> {
         }
     }
     Ok(ExitCode::FAILURE)
+}
+
+fn fuzz(args: &FuzzArgs) -> Result<ExitCode, XtaskError> {
+    let mut files = Vec::new();
+    for dir in &args.dirs {
+        walk(dir, &mut files)?;
+    }
+    files.retain(|path| path.extension() != Some(std::ffi::OsStr::new("md")));
+    files.sort();
+    let started = Instant::now();
+    let cases = args.start..args.start.saturating_add(args.cases);
+    let mut failed = 0usize;
+    let mut saved = BTreeSet::new();
+    for path in &files {
+        let Some(source) = load_corpus_file(path)? else {
+            continue;
+        };
+        for failure in sbpl_check::run(&source, args.seed, cases.clone()) {
+            failed += 1;
+            let what: Vec<String> = failure.violations.iter().map(ToString::to_string).collect();
+            println!(
+                "{} seed {} case {}: {}",
+                path.display(),
+                args.seed,
+                failure.case,
+                what.join(", ")
+            );
+            let Some(dir) = &args.save else { continue };
+            let invariant = failure.violations[0].invariant;
+            let small = sbpl_check::shrink_violation(&failure.input, invariant);
+            println!("  shrunk: {small:?}");
+            if saved.insert(small.clone()) {
+                let out = dir.join(format!("{invariant}-{:016x}.sb", fnv1a(&small)));
+                fs::write(&out, &small).map_err(|source| XtaskError::WriteFile {
+                    path: out.clone(),
+                    source,
+                })?;
+                println!("  saved: {}", out.display());
+            }
+        }
+    }
+    println!(
+        "fuzz: {} files x {} cases (seed {}, from {}): {failed} failures in {:.1?}",
+        files.len(),
+        args.cases,
+        args.seed,
+        args.start,
+        started.elapsed()
+    );
+    Ok(if failed == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+/// FNV-1a, for stable file names of saved failures.
+fn fnv1a(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
 }

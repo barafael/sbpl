@@ -1,0 +1,16 @@
+[package]
+name = "sbpl-check"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Invariant checks, mutation fuzzing and test-case shrinking for sbpl"
+publish = false
+
+[features]
+serde = ["dep:serde", "sbpl/serde"]
+
+[dependencies]
+sbpl = { workspace = true }
+strum = { workspace = true, features = ["std"] }
+serde = { version = "1", optional = true, features = ["derive"] }

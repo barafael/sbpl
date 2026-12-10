@@ -184,3 +184,45 @@ fn unterminated_literals_are_returned_verbatim() {
         assert_eq!(format(&sbpl::parse(source), options(style)), source);
     }
 }
+
+fn canonical_at(source: &str, width: usize) -> String {
+    format(&sbpl::parse(source), options_at(Style::Canonical, width))
+}
+
+/// A form is inlined when it fits in exactly `width` characters, not bytes.
+#[test]
+fn canonical_breaks_one_column_past_the_width() {
+    let line = "(allow signal (literal \"/ééé\"))";
+    let width = line.chars().count();
+    assert_eq!(canonical_at(line, width), format!("{line}\n"));
+    assert_eq!(
+        canonical_at(line, width - 1).lines().count(),
+        2,
+        "{}",
+        canonical_at(line, width - 1)
+    );
+    // Children pack onto the opening line up to the same limit.
+    let packed = "(allow aaaaaaaaaaaaaaaa éééé";
+    let source = "(allow aaaaaaaaaaaaaaaa éééé (subpath \"/aaaaaaaaaaaa\"))";
+    let at = |width| {
+        canonical_at(source, width)
+            .lines()
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(at(packed.chars().count()), packed);
+    assert_eq!(
+        at(packed.chars().count() - 1).trim_end(),
+        "(allow aaaaaaaaaaaaaaaa"
+    );
+}
+
+#[test]
+fn canonical_breaks_inside_quotes_and_empty_lists() {
+    assert_eq!(canonical_at("'( )  ` [ ]", 20), "'()\n\n`[]\n");
+    assert_eq!(
+        canonical_at("'(aaaaaaaaaa bbbbbbbbbb cccccccccc)", 20),
+        "'(aaaaaaaaaa\n  bbbbbbbbbb\n  cccccccccc)\n"
+    );
+}

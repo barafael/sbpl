@@ -141,7 +141,6 @@ fn ends_with_bare_char_prefix(tree: &SyntaxTree) -> bool {
         .rev()
         .find(|t| !t.kind.is_trivia())
         .is_some_and(|t| t.kind == TokenKind::Atom && t.span.text(source) == "#\\")
-        && source.trim_end().ends_with("#\\")
 }
 
 fn render(
@@ -195,7 +194,10 @@ fn render(
                     break;
                 }
                 let separator = if first_on_line { 0 } else { 1 };
-                let projected = out.len() + separator + inline_first.chars().count();
+                // The last child shares its line with the closer.
+                let closer = usize::from(rest.len() == 1);
+                let projected =
+                    out.chars().count() + separator + inline_first.chars().count() + closer;
                 if projected > width && !first_on_line {
                     break;
                 }
@@ -221,16 +223,6 @@ fn render(
                     &mut out,
                     render(tree, child, indent, step, width).trim_start(),
                 );
-            }
-            out
-        }
-        NodeKind::Root => {
-            let mut out = pad;
-            for (i, child) in node.children.iter().enumerate() {
-                if i > 0 {
-                    out.push('\n');
-                }
-                out.push_str(render(tree, child, indent, step, width).trim_start());
             }
             out
         }
@@ -287,16 +279,6 @@ fn well_formed(node: &SyntaxNode) -> bool {
 /// Single-line rendering, or `None` when comments prevent it.
 fn inline(node: &SyntaxNode, source: &str) -> Option<String> {
     match &node.kind {
-        NodeKind::Root => {
-            let mut out = String::new();
-            for (i, child) in node.children.iter().enumerate() {
-                if i > 0 {
-                    out.push(' ');
-                }
-                out.push_str(&inline(child, source)?);
-            }
-            Some(out)
-        }
         NodeKind::List(delimiter) => {
             if !well_formed(node) {
                 return None;

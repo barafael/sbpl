@@ -38,7 +38,7 @@
         <div class="gutter" id="gutter" aria-hidden="true"></div>
         <div class="code">
           <pre class="highlight" id="highlight" aria-hidden="true"></pre>
-          <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"
+          <textarea id="source" class="source" spellcheck="false" autocapitalize="off" autocomplete="off"
                     aria-label="SBPL source" wrap="off"></textarea>
         </div>
       </div>
@@ -106,7 +106,10 @@
           <button id="diff-load" type="button">Load the example pair</button>
           <button id="diff-copy" type="button">Copy editor into “after”</button>
         </div>
-        <textarea id="diff-after" class="side-editor" spellcheck="false" wrap="off" aria-label="Profile after"></textarea>
+        <div class="code side-editor">
+          <pre class="highlight" id="diff-highlight" aria-hidden="true"></pre>
+          <textarea id="diff-after" class="source" spellcheck="false" wrap="off" aria-label="Profile after"></textarea>
+        </div>
         <div id="diff-result"></div>
       </div>
 

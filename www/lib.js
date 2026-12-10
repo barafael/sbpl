@@ -38,7 +38,7 @@ const SEVERITY_RANK = { info: 1, warning: 2, error: 3 };
 /**
  * Split `[0, length)` into segments for the editor overlay.
  *
- * `tokens` tile the text ({kind, span: [start, end]}). `marks` are
+ * `tokens` are in order and do not overlap ({kind, span: [start, end]}). `marks` are
  * diagnostics or highlights ({span, severity?, cls?}); they may overlap, and a
  * zero-width mark is widened to the next character (or the previous one at
  * the end) so it stays visible. Each segment carries its token kind, the most
@@ -95,7 +95,7 @@ export function segments(length, tokens, marks = []) {
 }
 
 /** Render segments of `text` as HTML spans. */
-export function highlightHtml(text, segs) {
+export function segmentsHtml(text, segs) {
   let html = "";
   for (const s of segs) {
     const cls = [];
@@ -105,8 +105,21 @@ export function highlightHtml(text, segs) {
     const body = escapeHtml(text.slice(s.start, s.end));
     html += cls.length ? `<span class="${cls.join(" ")}">${body}</span>` : body;
   }
+  return html;
+}
+
+/** Segments as the overlay behind a textarea. */
+export function highlightHtml(text, segs) {
   // A trailing newline needs a character after it to occupy a line.
-  return html + "\n";
+  return segmentsHtml(text, segs) + "\n";
+}
+
+/** Highlighted `text.slice(from, to)`, given the tokens of all of `text`. */
+export function snippetHtml(text, tokens, from = 0, to = text.length) {
+  const segs = segments(text.length, tokens)
+    .map((s) => ({ ...s, start: Math.max(s.start, from), end: Math.min(s.end, to) }))
+    .filter((s) => s.start < s.end);
+  return segmentsHtml(text, segs);
 }
 
 function bytesToBase64Url(bytes) {

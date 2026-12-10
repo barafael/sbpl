@@ -13,6 +13,7 @@ import {
   lineCount,
   probeSuggestions,
   segments,
+  snippetHtml,
   summarizeFailures,
 } from "./lib.js";
 
@@ -35,6 +36,17 @@ function call(fn, ...args) {
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/** Syntax classes of `text`; none if the module fails. */
+function syntax(text) {
+  const tokens = call(wasm.highlight, text);
+  return tokens.error ? [] : tokens;
+}
+
+/** Highlighted SBPL, as HTML; `from` and `to` pick a part of it. */
+function code(text, from, to) {
+  return snippetHtml(text, syntax(text), from, to);
 }
 
 function errorBox(message) {
@@ -80,8 +92,7 @@ function paint() {
     for (const d of doc.diagnostics) marks.push({ span: d.span, severity: d.severity });
   }
   if (state.focus) marks.push({ span: state.focus, cls: "focus" });
-  const tokens = doc && !doc.error ? doc.tokens : [];
-  $("highlight").innerHTML = highlightHtml(text, segments(text.length, tokens, marks));
+  paintOverlay($("highlight"), text, marks);
   const lines = lineCount(text);
   if ($("gutter").childElementCount !== lines) {
     $("gutter").textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
@@ -89,9 +100,20 @@ function paint() {
   syncScroll();
 }
 
+function paintOverlay(overlay, text, marks = []) {
+  overlay.innerHTML = highlightHtml(text, segments(text.length, syntax(text), marks));
+}
+
+function paintDiffAfter() {
+  paintOverlay($("diff-highlight"), $("diff-after").value);
+  syncScroll();
+}
+
 function syncScroll() {
   const area = $("source");
-  $("highlight").style.transform = `translate(${-area.scrollLeft}px, ${-area.scrollTop}px)`;
+  for (const [field, overlay] of [[area, $("highlight")], [$("diff-after"), $("diff-highlight")]]) {
+    overlay.style.transform = `translate(${-field.scrollLeft}px, ${-field.scrollTop}px)`;
+  }
   $("gutter").style.transform = `translateY(${-area.scrollTop}px)`;
 }
 
@@ -244,7 +266,7 @@ function renderRules() {
         .join(" ");
       const filters = r.filters.map(renderFilter).join(" ");
       const mods = r.modifiers
-        .map((m) => `<span class="mod">(with ${escapeHtml([m.name, ...m.args].join(" "))})</span>`)
+        .map((m) => `<span class="mod">${code(`(with ${[m.name, ...m.args].join(" ")})`)}</span>`)
         .join(" ");
       return `<li class="rule" data-span="${r.span[0]},${r.span[1]}" tabindex="0">
         <span class="effect ${r.effect}">${r.effect}</span> ${ops}${names}
@@ -260,9 +282,9 @@ function renderRules() {
 
 function renderFilter(f) {
   const nested = f.nested.map(renderFilter).join(" ");
-  const args = f.args.map((a) => escapeHtml(a)).join(" ");
+  const args = f.args.map((a) => code(a)).join(" ");
   const title = f.known ? (f.kind ? `argument: ${f.kind}` : "") : "not in the registry";
-  return `<span class="filter ${f.known ? "" : "unknown"}" title="${title}">(${escapeHtml(f.name)}${args ? " " + args : ""}${nested ? " " + nested : ""})</span>`;
+  return `<span class="filter ${f.known ? "" : "unknown"}" title="${title}">(<span class="t-filter">${escapeHtml(f.name)}</span>${args ? " " + args : ""}${nested ? " " + nested : ""})</span>`;
 }
 
 function renderTree() {
@@ -311,11 +333,12 @@ function renderFormat() {
     badge(view.tokens_preserved, "tokens preserved", "tokens changed"),
     badge(view.rules_preserved, "rules preserved", "rules changed"),
   ].join("");
-  $("fmt-output").textContent = view.output;
+  $("fmt-output").innerHTML = code(view.output);
   $("fmt-apply").disabled = !view.changed;
 }
 
 function renderDiff() {
+  paintDiffAfter();
   const view = call(wasm.diff, source(), $("diff-after").value);
   if (view.error) {
     $("diff-result").innerHTML = errorBox(view.error);
@@ -327,10 +350,10 @@ function renderDiff() {
   $("diff-result").innerHTML = `
     <div class="verdict privilege-${privilege}">privilege <b>${privilege}</b>
       <span class="muted">· ${view.unchanged} unchanged rule${view.unchanged === 1 ? "" : "s"}</span></div>
-    ${list("Added", view.added, "added", (c) => `<li><code>+ ${escapeHtml(c.signature)}</code></li>`)}
-    ${list("Removed", view.removed, "removed", (c) => `<li>${c.span ? spanLink(c.span, "↗") : ""}<code>− ${escapeHtml(c.signature)}</code></li>`)}
-    ${list("Changed", view.changed, "changed", (c) => `<li>${c.before_span ? spanLink(c.before_span, "↗") : ""}<code>− ${escapeHtml(c.before)}</code><br><code>+ ${escapeHtml(c.after)}</code></li>`)}
-    ${list("Reordered", view.reordered, "reordered", (r) => `<li><code>${escapeHtml(r.winner.signature)}</code> <span class="muted">now comes after, and so overrides,</span> <code>${escapeHtml(r.overridden.signature)}</code></li>`)}
+    ${list("Added", view.added, "added", (c) => `<li><code><b class="sign">+</b> ${code(c.signature)}</code></li>`)}
+    ${list("Removed", view.removed, "removed", (c) => `<li>${c.span ? spanLink(c.span, "↗") : ""}<code><b class="sign">−</b> ${code(c.signature)}</code></li>`)}
+    ${list("Changed", view.changed, "changed", (c) => `<li>${c.before_span ? spanLink(c.before_span, "↗") : ""}<code><b class="sign removed">−</b> ${code(c.before)}</code><br><code><b class="sign added">+</b> ${code(c.after)}</code></li>`)}
+    ${list("Reordered", view.reordered, "reordered", (r) => `<li><code>${code(r.winner.signature)}</code> <span class="muted">now comes after, and so overrides,</span> <code>${code(r.overridden.signature)}</code></li>`)}
     ${!view.added.length && !view.removed.length && !view.changed.length && !view.reordered.length ? `<p class="empty">The profiles grant the same rules.</p>` : ""}`;
 }
 
@@ -366,7 +389,10 @@ function renderProbe() {
   const skipped = view.trace.length - applicable.length;
   $("probe-all-count").textContent = skipped ? `(${skipped})` : "";
   // The signature starts with the effect, which has its own column.
-  const body = (t) => escapeHtml(t.signature.replace(/^\S+\s*/, ""));
+  const body = (t) => {
+    const rule = `(${t.signature})`;
+    return code(rule, rule.match(/^\S+\s*/)[0].length, rule.length - 1);
+  };
   $("probe-trace").innerHTML = view.trace.length
     ? `<thead><tr><th>#</th><th>rule</th><th>matches</th><th>why</th></tr></thead><tbody>${view.trace
         .map((t, i) => (t.applies || showAll
@@ -391,14 +417,14 @@ function renderQuote() {
   } else {
     const row = (term, value) => `<dt>${term}</dt><dd><code>${value}</code></dd>`;
     $("quote-out").innerHTML = [
-      row("string literal", escapeHtml(view.quoted)),
+      row("string literal", code(view.quoted)),
       row(
         "strict",
         view.strict !== null
-          ? escapeHtml(view.strict)
+          ? code(view.strict)
           : `<span class="error">refused: ${escapeHtml(view.strict_error.message)} (U+${view.strict_error.code_point.toString(16).toUpperCase().padStart(4, "0")} at ${view.strict_error.offset})</span>`,
       ),
-      row("regex literal", escapeHtml(view.regex)),
+      row("regex literal", code(view.regex)),
       row("needs escaping", view.needs_escaping ? "yes" : "no"),
       row("round trip", view.roundtrip ? "✓ decodes back to the input" : "✗ does not round-trip"),
     ].join("");
@@ -425,10 +451,10 @@ function renderRegistry() {
       (o) => `<tr><td><button type="button" class="link" data-probe-op="${escapeHtml(o.name)}">${escapeHtml(o.name)}</button></td><td>${o.family}</td><td class="num">${o.observed}</td><td class="muted">${o.filters.slice(0, 6).join(", ")}</td></tr>`,
     )),
     table("Filters", ["name", "argument", "seen"], filters.map(
-      (f) => `<tr><td><code>${escapeHtml(f.name)}</code></td><td>${f.kind}</td><td class="num">${f.observed}</td></tr>`,
+      (f) => `<tr><td><code class="t-filter">${escapeHtml(f.name)}</code></td><td>${f.kind}</td><td class="num">${f.observed}</td></tr>`,
     )),
     table("Modifiers", ["name", "seen"], mods.map(
-      (m) => `<tr><td><code>${escapeHtml(m.name)}</code></td><td class="num">${m.observed}</td></tr>`,
+      (m) => `<tr><td><code class="t-modifier">${escapeHtml(m.name)}</code></td><td class="num">${m.observed}</td></tr>`,
     )),
   ].join("");
 }
@@ -627,7 +653,11 @@ function wire() {
   });
 
   const diffSoon = debounce(renderDiff, 150);
-  $("diff-after").addEventListener("input", diffSoon);
+  $("diff-after").addEventListener("input", () => {
+    paintDiffAfter();
+    diffSoon();
+  });
+  $("diff-after").addEventListener("scroll", syncScroll);
   $("diff-load").addEventListener("click", async () => {
     const [before, after] = await Promise.all([loadExample("diff-before.sb"), loadExample("diff-after.sb")]);
     $("diff-after").value = after;

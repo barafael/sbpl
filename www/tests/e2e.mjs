@@ -412,6 +412,51 @@ scenario("dark mode switches the palette", async (page) => {
   assert(light !== dark, `${light} vs ${dark}`);
 });
 
+scenario("code is highlighted, in the editor and in the tools", async (page, base) => {
+  await page.goto(base);
+  const classes = (selector) => page.eval(`
+    const out = {};
+    for (const n of document.querySelectorAll("${selector} [class*=t-]")) out[n.textContent] = n.className;
+    return out;`);
+  const colors = await page.eval(`
+    const color = (cls) => {
+      const n = document.querySelector("#highlight ." + cls);
+      return n ? getComputedStyle(n).color : null;
+    };
+    return ["t-allow", "t-operation", "t-filter", "t-string", "t-comment", "t-punctuation"].map(color);`);
+  assert(!colors.includes(null) && new Set(colors).size === colors.length, JSON.stringify(colors));
+
+  // At once, before the debounced analysis; typed text included.
+  await page.eval(`const a = document.getElementById("source"); a.value = ""; a.dispatchEvent(new Event("input"));`);
+  const text = '(deny signal (subpath "/é😀"))';
+  await page.typeAtEnd(text);
+  const typed = await classes("#highlight");
+  assert(typed.deny === "t-deny" && typed.signal === "t-operation", JSON.stringify(typed));
+  assert(typed['"/é😀"']?.startsWith("t-string"), JSON.stringify(typed));
+
+  await page.eval(`document.querySelector('[data-tab="format"]').click();`);
+  const formatted = await classes("#fmt-output");
+  assert(formatted.subpath === "t-filter", JSON.stringify(formatted));
+
+  await page.eval(`document.querySelector('[data-tab="diff"]').click();`);
+  const overlay = await page.eval(`
+    const a = document.getElementById("diff-after"), p = document.getElementById("diff-highlight");
+    a.value = "(allow signal)\\n" + "; filler\\n".repeat(60) + a.value;
+    a.dispatchEvent(new Event("input"));
+    a.scrollTop = 300;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const x = a.getBoundingClientRect(), y = p.getBoundingClientRect();
+    return {
+      same: p.textContent === a.value + "\\n",
+      offset: x.top + a.clientTop - a.scrollTop - y.top,
+      fonts: getComputedStyle(a).font === getComputedStyle(p).font,
+      colored: p.querySelectorAll(".t-allow").length,
+    };`);
+  assert(overlay.same && overlay.fonts && overlay.colored > 0, JSON.stringify(overlay));
+  assert(Math.abs(overlay.offset) < 1, JSON.stringify(overlay));
+  await page.waitFor(`document.querySelector("#diff-result .added .t-allow") !== null`, { what: "highlighted diff" });
+});
+
 scenario("arrow keys move between tabs", async (page) => {
   await clickTab(page, "diagnostics");
   await page.eval(`document.querySelector('[data-tab="diagnostics"]').focus();`);

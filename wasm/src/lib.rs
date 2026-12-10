@@ -6,6 +6,7 @@
 //! the modules, so native tests run them without a browser.
 
 pub mod fuzz;
+pub mod highlight;
 pub mod offsets;
 pub mod probe;
 pub mod view;
@@ -63,6 +64,12 @@ pub fn version() -> String {
 #[wasm_bindgen]
 pub fn analyze(source: &str, include_info: bool) -> Result<String, JsError> {
     json(&view::document(source, include_info))
+}
+
+/// Syntax classes, as `[{ kind, span }]`.
+#[wasm_bindgen]
+pub fn highlight(source: &str) -> Result<String, JsError> {
+    json(&highlight::highlight_view(source))
 }
 
 /// Format with the given style, plus the formatter's invariants on this input.

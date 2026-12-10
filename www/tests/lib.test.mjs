@@ -8,6 +8,7 @@ import {
   encodeState,
   escapeHtml,
   highlightHtml,
+  snippetHtml,
   lineCol,
   lineCount,
   matchesOperation,
@@ -174,3 +175,18 @@ function fakeTimers() {
     },
   };
 }
+
+test("snippets show part of a highlighted text", () => {
+  const tokens = [
+    { kind: "punctuation", span: [0, 1] },
+    { kind: "allow", span: [1, 6] },
+    { kind: "operation", span: [7, 13] },
+    { kind: "punctuation", span: [13, 14] },
+  ];
+  const text = "(allow <a> &&)";
+  assert.equal(snippetHtml("(allow signal)", tokens, 7, 13), `<span class="t-operation">signal</span>`);
+  assert.equal(snippetHtml("(allow signal)", tokens, 4, 8),
+    `<span class="t-allow">ow</span> <span class="t-operation">s</span>`);
+  assert.equal(snippetHtml(text, []), "(allow &lt;a&gt; &amp;&amp;)");
+  assert.equal(snippetHtml("", []), "");
+});

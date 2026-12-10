@@ -18,14 +18,14 @@
   --code-size: 13px;
   --code-line: 20px;
 
-  --t-paren: #7a7f8a;
-  --t-atom: #22252b;
+  --t-paren: #666b76;
   --t-op: #9a3fa8;
-  --t-string: #2e7d4f;
-  --t-regex: #0f7b8a;
-  --t-comment: #8d8f96;
-  --t-directive: #b0570e;
-  --t-quote: #3466a8;
+  --t-string: #0c6b7a;
+  --t-regex: #a02c68;
+  --t-comment: #6c6f76;
+  --t-keyword: #b0570e;
+  --t-filter: #2f5fa3;
+  --t-value: #8a5a00;
   --t-error: #c0362c;
 }
 
@@ -45,12 +45,13 @@
     --info: #7fa9e6;
     --focus: rgba(255, 196, 0, 0.2);
     --t-paren: #8a8f9a;
-    --t-atom: #e4e2dc;
-    --t-string: #9fd38a;
-    --t-regex: #6fd0d8;
-    --t-comment: #737884;
-    --t-directive: #f3a259;
-    --t-quote: #8fb5f0;
+    --t-op: #d79be3;
+    --t-string: #6fd0d8;
+    --t-regex: #f09ac4;
+    --t-comment: #8b909c;
+    --t-keyword: #f3a259;
+    --t-filter: #8fb5f0;
+    --t-value: #e0c068;
     --t-error: #f2766a;
   }
 }
@@ -208,7 +209,7 @@ h3 .hint, h3 .count { text-transform: none; letter-spacing: 0; }
   opacity: 0.7;
 }
 .code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
-.highlight, #source {
+.highlight, .source {
   margin: 0;
   padding: 10px 12px;
   font: var(--code-size) / var(--code-line) var(--mono);
@@ -224,7 +225,7 @@ h3 .hint, h3 .count { text-transform: none; letter-spacing: 0; }
   pointer-events: none;
   color: var(--text);
 }
-#source {
+.source {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -237,18 +238,24 @@ h3 .hint, h3 .count { text-transform: none; letter-spacing: 0; }
   caret-color: var(--text);
   overflow: auto;
 }
-#source::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: transparent; }
-#source:focus { outline: none; }
+.source::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: transparent; }
+.source:focus { outline: none; }
 .cursor-info { font: 11px var(--mono); color: var(--muted); padding: 4px 12px; border-top: 1px solid var(--line); }
 
-/* token colors, shared by the overlay and chips */
-.t-open-paren, .t-close-paren, .t-open-bracket, .t-close-bracket { color: var(--t-paren); }
-.t-atom { color: var(--t-atom); }
-.t-str { color: var(--t-string); }
+/* syntax classes (wasm/src/highlight.rs), shared by the editors and snippets */
+.t-punctuation { color: var(--t-paren); }
+.t-allow { color: var(--ok); font-weight: 700; }
+.t-deny { color: var(--err); font-weight: 700; }
+.t-delegate { color: var(--info); font-weight: 700; }
+.t-operation { color: var(--t-op); }
+.t-filter { color: var(--t-filter); }
+.t-modifier, .t-constant, .t-number { color: var(--t-value); }
+.t-keyword, .t-directive { color: var(--t-keyword); }
+.t-atom { color: var(--text); }
+.t-string { color: var(--t-string); }
 .t-regex { color: var(--t-regex); }
-.t-line-comment, .t-block-comment, .t-datum-comment { color: var(--t-comment); font-style: italic; }
-.t-directive { color: var(--t-directive); }
-.t-quote, .t-quasi-quote, .t-unquote, .t-unquote-splicing { color: var(--t-quote); }
+.t-comment { color: var(--t-comment); font-style: italic; }
+.t-quote { color: var(--t-filter); }
 .t-error { color: var(--t-error); }
 
 .d-error { text-decoration: underline wavy var(--err); text-decoration-skip-ink: none; text-underline-offset: 3px; }
@@ -343,7 +350,6 @@ button.chip { cursor: pointer; }
 .op.unknown, .filter.unknown { text-decoration: underline wavy var(--warn); }
 .op.default { color: var(--accent); }
 .filter { color: var(--text); }
-.mod { color: var(--t-quote); }
 
 .tree { font: 12.5px/1.6 var(--mono); }
 .tree details { margin-left: 14px; }
@@ -371,7 +377,8 @@ button.chip { cursor: pointer; }
   margin: 8px 0;
 }
 .output.small { font-size: 12px; line-height: 1.4; padding: 6px 8px; white-space: pre-wrap; word-break: break-all; }
-.side-editor { width: 100%; height: 190px; resize: vertical; font-size: 12.5px; line-height: 1.5; white-space: pre; }
+.side-editor { height: 190px; resize: vertical; background: var(--sunk); border: 1px solid var(--line); border-radius: 6px; }
+.side-editor:focus-within { border-color: var(--accent); }
 textarea.small { height: 64px; width: 100%; resize: vertical; }
 
 .verdict {
@@ -410,8 +417,8 @@ td.num { text-align: right; font-family: var(--mono); }
 
 .changes { list-style: none; padding: 0; margin: 0; font-size: 12.5px; }
 .changes li { padding: 4px 0; display: flex; gap: 6px; flex-wrap: wrap; }
-.changes.added code { color: var(--ok); }
-.changes.removed code { color: var(--err); }
+.changes.added .sign, .sign.added { color: var(--ok); }
+.changes.removed .sign, .sign.removed { color: var(--err); }
 .changes.changed li { display: block; }
 
 .quote-out { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 10px 0 18px; }

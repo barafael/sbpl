@@ -235,6 +235,7 @@ Test layers, from small to large:
   parsing, formatting and diffing (`PROPTEST_CASES=20000` digs deeper);
 * CLI transcripts: every subcommand on every edge fixture
   (`crates/sbpl-cli/tests/golden/`; `SBPL_BLESS=1` regenerates them);
+* `wasm/tests/highlight.rs`: the syntax classes the page colours code by;
 * `wasm/tests/exports.rs`: every playground view on every example and
   fixture, as the JSON the page reads;
 * `www/tests/*.test.mjs` (`node --test`): page helpers and the shipped

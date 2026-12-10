@@ -15,6 +15,7 @@ use strum::{Display, EnumString, IntoStaticStr};
 #[strum(serialize_all = "kebab-case")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(into = "&'static str"))]
+#[non_exhaustive]
 pub enum Family {
     File,
     Mach,
@@ -39,6 +40,7 @@ impl Family {
 #[strum(serialize_all = "kebab-case")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(into = "&'static str"))]
+#[non_exhaustive]
 pub enum ArgKind {
     String,
     Regex,
@@ -79,12 +81,23 @@ pub struct ModifierInfo {
 
 include!("registry_data.rs");
 
-/// Binary-search the mined operation table.
+/// Operations that other tools know and the corpus does not use. Sorted.
+static UNSEEN_OPERATIONS: &[OperationInfo] = &[OperationInfo {
+    name: "load-unsigned-code",
+    observed: 0,
+    filters: &[],
+}];
+
+/// Look an operation up in the mined table, then among the unseen ones.
 pub fn lookup_operation(name: &str) -> Option<&'static OperationInfo> {
-    OPERATIONS
-        .binary_search_by(|info| info.name.cmp(name))
-        .ok()
-        .map(|index| &OPERATIONS[index])
+    [OPERATIONS, UNSEEN_OPERATIONS]
+        .into_iter()
+        .find_map(|table| {
+            table
+                .binary_search_by(|info| info.name.cmp(name))
+                .ok()
+                .map(|index| &table[index])
+        })
 }
 
 pub fn lookup_filter(name: &str) -> Option<&'static FilterInfo> {

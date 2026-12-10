@@ -110,7 +110,7 @@ sbpl lint --format json profile.sb    # sbpl.lint/1
 sbpl lint --deny-warnings profile.sb  # warnings fail the run
 
 sbpl explain --json profile.sb        # sbpl.analyze/1
-sbpl diff old.sb new.sb               # structural, order-insensitive
+sbpl diff old.sb new.sb               # structural, rule by rule
 sbpl ops --list                       # mined operation registry
 sbpl ops --lookup file-read*
 sbpl ops --unregistered profile.sb
@@ -173,8 +173,10 @@ Formatting is checked by `xtask check-corpus` for token and rule preservation.
 
 ## Diffing
 
-`diff` compares canonical rule signatures, so rule order is irrelevant. It
-reports added, removed and changed rules and a coarse privilege direction
+`diff` compares canonical rule signatures. The last matching rule wins, so a
+rule that moved past one with another effect and a common operation is
+reported as reordered; any other move is not a change. It reports added,
+removed, changed and reordered rules and a coarse privilege direction
 (`increased`, `decreased`, `mixed`, `unchanged`). Filter-set changes on a paired
 rule count toward the direction; a pure replacement is `mixed`. This is a
 review aid, not a kernel-semantics proof.

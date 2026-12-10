@@ -71,10 +71,12 @@ sbpl diff --json old.sb new.sb
 sbpl diff --exit-zero old.sb new.sb
 ```
 
-Compares canonical rule signatures, so rule order is irrelevant. Reports
-`added`, `removed`, `changed` and a coarse privilege direction. Filter-set
-changes count toward the direction; a pure replacement is `mixed`. Exits `1`
-when the profiles differ unless `--exit-zero` is set.
+Compares canonical rule signatures. Reports `added`, `removed`, `changed` and
+`reordered` rules and a coarse privilege direction. The last matching rule
+wins, so a rule counts as reordered when it moved past one with another effect
+and a common operation. Filter-set changes count toward the direction; a pure
+replacement is `mixed`. Exits `1` when the profiles differ unless
+`--exit-zero` is set.
 
 ### `explain`
 

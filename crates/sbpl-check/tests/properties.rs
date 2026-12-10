@@ -5,7 +5,7 @@ use proptest::sample::Index;
 use sbpl::diff::{diff, Privilege, RuleDiff};
 use sbpl::format::{format, FormatOptions, Style};
 use sbpl::ops::{
-    analyze, decode_plain_body, decode_regex_body, quote, quote_regex, try_quote, ValueKind,
+    analyze, decode_plain_body, decode_regex_body, quote, quote_regex, try_quote, Effect, ValueKind,
 };
 use sbpl::syntax::TokenKind;
 use sbpl_check::arb;
@@ -149,11 +149,16 @@ proptest! {
     // ----- diff
 
     #[test]
-    fn a_profile_equals_itself_in_any_order(
+    fn order_matters_only_between_effects(
         model in arb::profile(arb::filter()),
+        same_effect in any::<bool>(),
         layout in arb::commented_layout(),
         picks in proptest::collection::vec(any::<Index>(), 7),
     ) {
+        let mut model = model;
+        if same_effect {
+            model.rules.iter_mut().for_each(|rule| rule.effect = Effect::Allow);
+        }
         let mut shuffled = model.clone();
         for pick in picks {
             if !shuffled.rules.is_empty() {
@@ -162,9 +167,12 @@ proptest! {
             }
         }
         let result = compare(&model.source(), &shuffled.render(&layout));
-        prop_assert!(result.is_empty());
         prop_assert_eq!(result.unchanged, model.rules.len());
-        prop_assert_eq!(result.privilege, Some(Privilege::Unchanged));
+        prop_assert_eq!(result.total_changes(), result.reordered.len());
+        prop_assert_eq!(result.is_empty(), result.privilege == Privilege::Unchanged);
+        if same_effect {
+            prop_assert!(result.is_empty());
+        }
     }
 
     /// Every rule of both sides is accounted for, and swapping the sides
@@ -182,6 +190,7 @@ proptest! {
         prop_assert_eq!(ab.unchanged, ba.unchanged);
         prop_assert_eq!(ab.changed.len(), ba.changed.len());
         prop_assert_eq!(ab.added.len(), ba.removed.len());
-        prop_assert_eq!(ab.privilege.map(mirror), ba.privilege);
+        prop_assert_eq!(ab.reordered.len(), ba.reordered.len());
+        prop_assert_eq!(mirror(ab.privilege), ba.privilege);
     }
 }

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use sbpl::diff::RuleDiff;
+use sbpl::diff::{RuleChange, RuleDiff};
 use sbpl::format::{format, FormatOptions};
 use sbpl::lint::{lint, LintOptions};
 use sbpl::ops::registry::{self, Family};
@@ -315,12 +315,13 @@ pub fn format_view(source: &str, options: FormatOptions) -> FormatView {
 
 #[derive(Serialize)]
 pub struct DiffView {
-    pub privilege: Option<&'static str>,
+    pub privilege: &'static str,
     /// Spans index the new source.
     pub added: Vec<ChangeView>,
     /// Spans index the old source.
     pub removed: Vec<ChangeView>,
     pub changed: Vec<ChangedView>,
+    pub reordered: Vec<ReorderedView>,
     pub unchanged: usize,
 }
 
@@ -338,6 +339,13 @@ pub struct ChangedView {
     pub after_span: Option<Range>,
 }
 
+/// Both spans index the new source.
+#[derive(Serialize)]
+pub struct ReorderedView {
+    pub overridden: ChangeView,
+    pub winner: ChangeView,
+}
+
 pub fn diff_view(old: &str, new: &str) -> DiffView {
     let (old_map, new_map) = (Utf16Map::new(old), Utf16Map::new(new));
     let old_analysis = ops::analyze(&sbpl::parse(old));
@@ -346,11 +354,12 @@ pub fn diff_view(old: &str, new: &str) -> DiffView {
         added,
         removed,
         changed,
+        reordered,
         unchanged,
         privilege,
     } = sbpl::diff::diff(&old_analysis, &new_analysis);
     DiffView {
-        privilege: privilege.map(|p| p.as_str()),
+        privilege: privilege.as_str(),
         added: added
             .iter()
             .map(|c| ChangeView {
@@ -372,6 +381,19 @@ pub fn diff_view(old: &str, new: &str) -> DiffView {
                 after: c.after.to_string(),
                 before_span: c.before_span.map(|s| old_map.range(s)),
                 after_span: c.after_span.map(|s| new_map.range(s)),
+            })
+            .collect(),
+        reordered: reordered
+            .iter()
+            .map(|r| {
+                let view = |c: &RuleChange| ChangeView {
+                    signature: c.signature.to_string(),
+                    span: c.span.map(|s| new_map.range(s)),
+                };
+                ReorderedView {
+                    overridden: view(&r.overridden),
+                    winner: view(&r.winner),
+                }
             })
             .collect(),
         unchanged,

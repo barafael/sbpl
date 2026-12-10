@@ -13,7 +13,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::{json, Map, Value as Json};
 
 use crate::error::CliError;
-use sbpl::diff::{diff, Privilege, RuleDiff};
+use sbpl::diff::{diff, RuleDiff};
 use sbpl::format::{format, FormatOptions, Style};
 use sbpl::lint::{lint, LintOptions};
 use sbpl::ops::{self, Analysis, Effect, Family};
@@ -493,13 +493,17 @@ fn diff_command(args: DiffArgs) -> Result<u8, CliError> {
                 "version": sbpl::VERSION,
                 "old": display_path(&args.old),
                 "new": display_path(&args.new),
-                "privilege": result.privilege.map(Privilege::as_str),
+                "privilege": result.privilege.as_str(),
                 "unchanged": result.unchanged,
                 "added": result.added.iter().map(|c| c.signature.to_string()).collect::<Vec<_>>(),
                 "removed": result.removed.iter().map(|c| c.signature.to_string()).collect::<Vec<_>>(),
                 "changed": result.changed.iter().map(|c| json!({
                     "before": c.before.to_string(),
                     "after": c.after.to_string(),
+                })).collect::<Vec<_>>(),
+                "reordered": result.reordered.iter().map(|r| json!({
+                    "overridden": r.overridden.signature.to_string(),
+                    "winner": r.winner.signature.to_string(),
                 })).collect::<Vec<_>>(),
             })
         );
@@ -516,12 +520,13 @@ fn diff_command(args: DiffArgs) -> Result<u8, CliError> {
 
 fn print_diff(result: &RuleDiff) {
     println!(
-        "privilege: {}  unchanged: {}  added: {}  removed: {}  changed: {}",
-        result.privilege.map(Privilege::as_str).unwrap_or("unknown"),
+        "privilege: {}  unchanged: {}  added: {}  removed: {}  changed: {}  reordered: {}",
+        result.privilege,
         result.unchanged,
         result.added.len(),
         result.removed.len(),
-        result.changed.len()
+        result.changed.len(),
+        result.reordered.len()
     );
     for added in &result.added {
         println!("+ {}", added.signature);
@@ -532,6 +537,10 @@ fn print_diff(result: &RuleDiff) {
     for changed in &result.changed {
         println!("~ before: {}", changed.before);
         println!("  after:  {}", changed.after);
+    }
+    for reordered in &result.reordered {
+        println!("> moved after: {}", reordered.overridden.signature);
+        println!("  now wins:    {}", reordered.winner.signature);
     }
 }
 

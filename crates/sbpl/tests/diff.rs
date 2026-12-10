@@ -12,11 +12,11 @@ fn identical_profiles_are_unchanged() {
 (allow file-read* (subpath "/a"))"#;
     let result = compare(source, source);
     assert!(result.is_empty());
-    assert_eq!(result.privilege, Some(Privilege::Unchanged));
+    assert_eq!(result.privilege, Privilege::Unchanged);
 }
 
 #[test]
-fn reordering_rules_is_not_a_change() {
+fn reordering_rules_with_one_effect_is_not_a_change() {
     let old = r#"(deny default)
 (allow file-read* (subpath "/a"))
 (allow mach-lookup (global-name "x"))"#;
@@ -36,7 +36,7 @@ fn adding_an_allow_rule_increases_privilege() {
 (allow file-write* (subpath "/b"))"#;
     let result = compare(old, new);
     assert_eq!(result.added.len(), 1);
-    assert_eq!(result.privilege, Some(Privilege::Increased));
+    assert_eq!(result.privilege, Privilege::Increased);
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn adding_a_deny_rule_decreases_privilege() {
     let new = r#"(deny default) (deny file-write* (subpath "/etc"))"#;
     let result = compare(old, new);
     assert_eq!(result.added.len(), 1);
-    assert_eq!(result.privilege, Some(Privilege::Decreased));
+    assert_eq!(result.privilege, Privilege::Decreased);
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn filter_changes_are_reported_as_changed_rules() {
     assert_eq!(result.changed.len(), 1);
     assert!(result.added.is_empty(), "{:?}", result.added);
     assert!(result.changed[0].before.filters.len() < result.changed[0].after.filters.len());
-    assert_eq!(result.privilege, Some(Privilege::Increased));
+    assert_eq!(result.privilege, Privilege::Increased);
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn removing_a_filter_from_an_allow_rule_decreases_privilege() {
     let new = r#"(deny default) (allow file-read* (subpath "/a"))"#;
     let result = compare(old, new);
     assert_eq!(result.changed.len(), 1);
-    assert_eq!(result.privilege, Some(Privilege::Decreased));
+    assert_eq!(result.privilege, Privilege::Decreased);
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn adding_a_filter_to_a_deny_rule_decreases_privilege() {
     let new = r#"(deny default) (deny file-read* (subpath "/a") (subpath "/b"))"#;
     let result = compare(old, new);
     assert_eq!(result.changed.len(), 1);
-    assert_eq!(result.privilege, Some(Privilege::Decreased));
+    assert_eq!(result.privilege, Privilege::Decreased);
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn removing_a_filter_from_a_deny_rule_increases_privilege() {
     let new = r#"(deny default) (deny file-read* (subpath "/a"))"#;
     let result = compare(old, new);
     assert_eq!(result.changed.len(), 1);
-    assert_eq!(result.privilege, Some(Privilege::Increased));
+    assert_eq!(result.privilege, Privilege::Increased);
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn replacing_a_filter_is_mixed() {
     let new = r#"(deny default) (allow file-read* (subpath "/"))"#;
     let result = compare(old, new);
     assert_eq!(result.changed.len(), 1);
-    assert_eq!(result.privilege, Some(Privilege::Mixed));
+    assert_eq!(result.privilege, Privilege::Mixed);
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn modifier_only_change_does_not_change_privilege() {
     let new = r#"(deny default) (allow file-read* (subpath "/a") (with report))"#;
     let result = compare(old, new);
     assert_eq!(result.changed.len(), 1);
-    assert_eq!(result.privilege, Some(Privilege::Unchanged));
+    assert_eq!(result.privilege, Privilege::Unchanged);
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn both_increases_and_decreases_are_mixed() {
     let old = r#"(deny default) (allow file-read* (subpath "/a"))"#;
     let new = r#"(deny default) (allow mach-lookup (global-name "x"))"#;
     let result = compare(old, new);
-    assert_eq!(result.privilege, Some(Privilege::Mixed));
+    assert_eq!(result.privilege, Privilege::Mixed);
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn default_posture_changes_are_visible() {
     assert_eq!(result.removed.len(), 1);
     // Removing `(deny default)` and adding `(allow default)` both loosen the
     // profile, so this is a pure increase.
-    assert_eq!(result.privilege, Some(Privilege::Increased));
+    assert_eq!(result.privilege, Privilege::Increased);
 }
 
 /// A rule without filters matches everything, so its first filter narrows it
@@ -128,11 +128,78 @@ fn default_posture_changes_are_visible() {
 fn an_unfiltered_rule_is_the_widest() {
     let all = "(allow file-read*)";
     let some = "(allow file-read* (subpath \"/a\"))";
-    assert_eq!(compare(all, some).privilege, Some(Privilege::Decreased));
-    assert_eq!(compare(some, all).privilege, Some(Privilege::Increased));
+    assert_eq!(compare(all, some).privilege, Privilege::Decreased);
+    assert_eq!(compare(some, all).privilege, Privilege::Increased);
 
     let all = "(deny file-read*)";
     let some = "(deny file-read* (subpath \"/a\"))";
-    assert_eq!(compare(all, some).privilege, Some(Privilege::Increased));
-    assert_eq!(compare(some, all).privilege, Some(Privilege::Decreased));
+    assert_eq!(compare(all, some).privilege, Privilege::Increased);
+    assert_eq!(compare(some, all).privilege, Privilege::Decreased);
+}
+
+/// The last matching rule wins, so moving the catch-all deny to the end
+/// revokes everything and moving it to the front restores it.
+#[test]
+fn moving_a_rule_past_one_with_another_effect_is_a_change() {
+    let first = "(deny default) (allow file-read* (subpath \"/a\")) (allow signal)";
+    let last = "(allow file-read* (subpath \"/a\")) (allow signal) (deny default)";
+
+    let result = compare(first, last);
+    assert!(!result.is_empty());
+    assert_eq!(result.unchanged, 3);
+    assert_eq!(result.total_changes(), 2);
+    assert_eq!(result.reordered.len(), 2);
+    assert!(result.reordered.iter().all(|r| r.winner.signature.default));
+    assert_eq!(
+        result.reordered[0].winner.span.unwrap().text(last),
+        "(deny default)"
+    );
+    assert_eq!(result.privilege, Privilege::Decreased);
+
+    let result = compare(last, first);
+    assert!(result
+        .reordered
+        .iter()
+        .all(|r| r.overridden.signature.default));
+    assert_eq!(result.privilege, Privilege::Increased);
+}
+
+#[test]
+fn order_matters_only_between_overlapping_operations() {
+    let swap = |a: &str, b: &str| compare(&format!("{a}{b}"), &format!("{b}{a}")).privilege;
+    assert_eq!(
+        swap("(allow file-read*)", "(deny mach-lookup)"),
+        Privilege::Unchanged
+    );
+    assert_eq!(
+        swap("(allow file-read-data)", "(deny file-read-xattr)"),
+        Privilege::Unchanged
+    );
+    assert_eq!(
+        swap("(allow file-read*)", "(deny file-read-data)"),
+        Privilege::Increased
+    );
+    assert_eq!(
+        swap("(deny file*)", "(allow file-read*)"),
+        Privilege::Decreased
+    );
+    assert_eq!(
+        swap("(deny signal)", "(delegate signal)"),
+        Privilege::Decreased
+    );
+    assert_eq!(
+        swap("(delegate signal)", "(allow signal)"),
+        Privilege::Decreased
+    );
+}
+
+/// A rule that changed and moved counts for both.
+#[test]
+fn a_changed_rule_can_also_move() {
+    let result = compare(
+        "(deny file-read*) (allow file-read* (subpath \"/a\"))",
+        "(allow file-read* (subpath \"/a\") (subpath \"/b\")) (deny file-read*)",
+    );
+    assert_eq!((result.changed.len(), result.reordered.len()), (1, 1));
+    assert_eq!(result.privilege, Privilege::Mixed);
 }

@@ -321,7 +321,7 @@ function renderDiff() {
     $("diff-result").innerHTML = errorBox(view.error);
     return;
   }
-  const privilege = view.privilege ?? "unchanged";
+  const privilege = view.privilege;
   const list = (title, items, cls, fmt) =>
     items.length ? `<h3>${title} <span class="count">${items.length}</span></h3><ul class="changes ${cls}">${items.map(fmt).join("")}</ul>` : "";
   $("diff-result").innerHTML = `
@@ -330,7 +330,8 @@ function renderDiff() {
     ${list("Added", view.added, "added", (c) => `<li><code>+ ${escapeHtml(c.signature)}</code></li>`)}
     ${list("Removed", view.removed, "removed", (c) => `<li>${c.span ? spanLink(c.span, "↗") : ""}<code>− ${escapeHtml(c.signature)}</code></li>`)}
     ${list("Changed", view.changed, "changed", (c) => `<li>${c.before_span ? spanLink(c.before_span, "↗") : ""}<code>− ${escapeHtml(c.before)}</code><br><code>+ ${escapeHtml(c.after)}</code></li>`)}
-    ${!view.added.length && !view.removed.length && !view.changed.length ? `<p class="empty">The profiles grant the same rules.</p>` : ""}`;
+    ${list("Reordered", view.reordered, "reordered", (r) => `<li><code>${escapeHtml(r.winner.signature)}</code> <span class="muted">now comes after, and so overrides,</span> <code>${escapeHtml(r.overridden.signature)}</code></li>`)}
+    ${!view.added.length && !view.removed.length && !view.changed.length && !view.reordered.length ? `<p class="empty">The profiles grant the same rules.</p>` : ""}`;
 }
 
 function renderProbe() {

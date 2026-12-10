@@ -35,11 +35,12 @@ fn allowed(source: &str, operation: &str, subject: &str) -> bool {
     }
 }
 
-/// One change to one rule. Reordering is left out: the diff ignores order.
+/// One change to a profile.
 #[derive(Clone, Debug)]
 enum Edit {
     Insert(Rule),
     Remove,
+    Move(Index),
     AddFilter(Filter),
     RemoveFilter,
     ReplaceFilter(Filter),
@@ -51,6 +52,7 @@ fn edit() -> impl Strategy<Value = Edit> {
     prop_oneof![
         arb::rule(arb::matchable_filter()).prop_map(Edit::Insert),
         Just(Edit::Remove),
+        any::<Index>().prop_map(Edit::Move),
         arb::matchable_filter().prop_map(Edit::AddFilter),
         Just(Edit::RemoveFilter),
         arb::matchable_filter().prop_map(Edit::ReplaceFilter),
@@ -73,6 +75,10 @@ fn apply(profile: &Profile, edit: Edit, at: Index) -> Profile {
     match edit {
         Edit::Insert(_) => unreachable!("handled above"),
         Edit::Remove => drop(out.rules.remove(i)),
+        Edit::Move(to) => {
+            let rule = out.rules.remove(i);
+            out.rules.insert(to.index(out.rules.len() + 1), rule);
+        }
         Edit::AddFilter(filter) => filters.push(filter),
         Edit::RemoveFilter => drop(filters.pop()),
         Edit::ReplaceFilter(filter) => {
@@ -92,14 +98,14 @@ proptest! {
     #[test]
     fn privilege_direction_agrees_with_the_probe(
         old in arb::profile(arb::matchable_filter()),
-        edit in edit(),
-        at in any::<Index>(),
+        edits in proptest::collection::vec((edit(), any::<Index>()), 1..5),
     ) {
-        let new = apply(&old, edit, at);
+        let new = edits
+            .into_iter()
+            .fold(old.clone(), |profile, (edit, at)| apply(&profile, edit, at));
         let (old, new) = (old.source(), new.source());
         let privilege = diff(&analyze(&sbpl::parse(&old)), &analyze(&sbpl::parse(&new)))
-            .privilege
-            .expect("diff always reports a direction");
+            .privilege;
         for (operation, subject) in requests() {
             let before = allowed(&old, operation, subject);
             let after = allowed(&new, operation, subject);

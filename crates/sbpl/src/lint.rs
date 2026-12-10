@@ -58,15 +58,13 @@ pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: LintOptions) -> Vec
         check_rule(rule, &mut out);
     }
 
-    if analysis.versions.len() > 1 {
-        for version in analysis.versions.iter().skip(1) {
-            out.push(Diagnostic::new(
-                Severity::Warning,
-                DiagnosticCode::DuplicateVersion,
-                "duplicate `(version …)` form; only the first is used by the tool",
-                version.span,
-            ));
-        }
+    for version in analysis.versions.iter().skip(1) {
+        out.push(Diagnostic::new(
+            Severity::Warning,
+            DiagnosticCode::DuplicateVersion,
+            "duplicate `(version …)` form; only the first is used by the tool",
+            version.span,
+        ));
     }
 
     if analysis.has_rule(crate::ops::Effect::Allow, true)

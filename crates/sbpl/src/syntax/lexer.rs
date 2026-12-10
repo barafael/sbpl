@@ -125,8 +125,9 @@ impl<'a> Lexer<'a> {
 
     fn push(&mut self, kind: TokenKind, start: usize) {
         let span = Span::new(start, self.pos);
+        debug_assert!(!span.is_empty(), "zero-width {kind:?} token at {start}");
         if span.is_empty() {
-            // Defensive: never emit zero-width tokens from the lexer.
+            // Defensive: a zero-width token would stall the lexer.
             self.pos += 1;
             self.push(kind, start);
             return;

@@ -299,19 +299,24 @@ fn rules_inside_begin_count() {
 #[test]
 fn signatures_render_every_kind_of_value() {
     let source = "(allow sysctl-read signal signal \
-        (foo \"a\\\"b\" #\"x.y\" atom 'q (call 1 (2 3)) () (require-not (literal \"/z\"))) \
+        (foo \"a\\\"b\" #\"x.y\" atom 'q (call 1 (2 3)) () (\"s\" \"t\") (require-not (literal \"/z\"))) \
         (with message \"m\" 4))";
     let analysis = analyze(&sbpl::parse(source));
     let rule = &analysis.rules[0];
     assert_eq!(
         rule.signature(),
         "allow signal sysctl-read \
-         (foo \"a\\\"b\" #\"x.y\" atom 'q (call 1 (2 3)) () (require-not (literal \"/z\"))) \
+         (foo \"a\\\"b\" #\"x.y\" atom 'q (call 1 (2 3)) () (\"s\" \"t\") (require-not (literal \"/z\"))) \
          (with message \"m\" 4)"
     );
     assert_eq!(rule.modifiers[0].signature(), "message \"m\" 4");
     let args = &rule.filters[0].args;
     assert_eq!(args[4].signature(), "(call 1 (2 3))");
+    let strings: Vec<_> = args.iter().map(|a| a.as_str()).collect();
+    assert_eq!(
+        strings[..5],
+        [Some("a\"b"), Some("x.y"), Some("atom"), None, None]
+    );
     assert_eq!(args.iter().filter(|a| a.is_regex()).count(), 1);
     assert_eq!(args.iter().filter(|a| a.is_plain_string()).count(), 1);
     assert_eq!(

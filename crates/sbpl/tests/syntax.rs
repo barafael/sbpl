@@ -217,3 +217,88 @@ fn datums_skip_datum_comments() {
     assert!(list.is_list() && !list.children[1].is_list());
     assert!(list.children[1].is_atom() && !list.is_atom());
 }
+
+fn token_texts(source: &str) -> Vec<(TokenKind, &str)> {
+    sbpl::syntax::lex(source)
+        .tokens
+        .iter()
+        .filter(|t| t.kind != TokenKind::Whitespace)
+        .map(|t| (t.kind, t.text(source)))
+        .collect()
+}
+
+/// Where one token ends and the next begins.
+#[test]
+fn token_boundaries() {
+    use TokenKind as K;
+    let cases: &[(&str, &[(TokenKind, &str)])] = &[
+        (
+            "#| a# b | c |#d",
+            &[(K::BlockComment, "#| a# b | c |#"), (K::Atom, "d")],
+        ),
+        ("#\\newline x", &[(K::Atom, "#\\newline"), (K::Atom, "x")]),
+        ("#\\()", &[(K::Atom, "#\\("), (K::CloseParen, ")")]),
+        ("#t#f", &[(K::Atom, "#t#f")]),
+        ("#if x\ny", &[(K::Directive, "#if x"), (K::Atom, "y")]),
+        ("#if-x y", &[(K::Atom, "#if-x"), (K::Atom, "y")]),
+        ("#if", &[(K::Directive, "#if")]),
+        ("\"a\\\"b\"c", &[(K::Str, "\"a\\\"b\""), (K::Atom, "c")]),
+        ("\"a\\", &[(K::Error, "\"a\\")]),
+        ("\"a\\é\"", &[(K::Str, "\"a\\é\"")]),
+        (
+            "[a]",
+            &[
+                (K::OpenBracket, "["),
+                (K::Atom, "a"),
+                (K::CloseBracket, "]"),
+            ],
+        ),
+        (
+            "'`,,@",
+            &[
+                (K::Quote, "'"),
+                (K::QuasiQuote, "`"),
+                (K::Unquote, ","),
+                (K::UnquoteSplicing, ",@"),
+            ],
+        ),
+    ];
+    for (source, expected) in cases {
+        assert_eq!(token_texts(source), *expected, "{source}");
+        let end = sbpl::syntax::lex(source).tokens.last().unwrap().span.end;
+        assert_eq!(end, source.len(), "{source}");
+    }
+}
+
+#[test]
+fn token_kinds_open_and_close() {
+    let opens_closes: Vec<_> = token_texts("()[]a")
+        .into_iter()
+        .map(|(kind, _)| (kind.is_open(), kind.is_close()))
+        .collect();
+    let (open, close) = ((true, false), (false, true));
+    assert_eq!(opens_closes, [open, close, open, close, (false, false)]);
+}
+
+#[test]
+fn tree_accessors() {
+    let depth = |source: &str| sbpl::parse(source).depth();
+    assert_eq!(
+        [
+            depth(""),
+            depth("a b"),
+            depth("()"),
+            depth("(a)"),
+            depth("a (b (c)) d")
+        ],
+        [1, 2, 2, 3, 4]
+    );
+    let source = "(a) ; c\n";
+    let tree = sbpl::parse(source);
+    let inside: Vec<_> = tree
+        .tokens_in(sbpl::syntax::Span::new(1, 3))
+        .map(|t| t.text(source))
+        .collect();
+    assert_eq!(inside, ["a", ")"]);
+    assert_eq!(tree.into_source(), source);
+}

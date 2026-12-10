@@ -296,3 +296,24 @@ fn info_is_optional() {
     );
     assert_eq!(info("(deny default)", true), 0);
 }
+
+#[test]
+fn several_suggestions_are_separated_by_commas() {
+    let tree = sbpl::parse("(deny file-read-xata)");
+    let message = &lint(&tree, &analyze(&tree), LintOptions::default())[0].message;
+    assert!(
+        message.contains("(did you mean `file-read-data`, `file-read-xattr`?)"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_conflict_points_at_the_deny_default() {
+    let source = "(deny signal) (allow default) (deny default)";
+    let tree = sbpl::parse(source);
+    let conflict = lint(&tree, &analyze(&tree), LintOptions::default())
+        .into_iter()
+        .find(|d| d.code == DiagnosticCode::ConflictingDefault)
+        .unwrap();
+    assert_eq!(conflict.span.text(source), "(deny default)");
+}

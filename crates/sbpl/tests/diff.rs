@@ -203,3 +203,34 @@ fn a_changed_rule_can_also_move() {
     assert_eq!((result.changed.len(), result.reordered.len()), (1, 1));
     assert_eq!(result.privilege, Privilege::Mixed);
 }
+
+#[test]
+fn every_kind_of_change_is_counted() {
+    let result = compare(
+        "(allow signal) (allow file-read* (subpath \"/a\")) (allow mach*) (deny mach-lookup)",
+        "(allow sysctl-read) (allow process-fork) (allow file-read* (subpath \"/b\")) \
+         (deny mach-lookup) (allow mach*)",
+    );
+    let counts = (
+        result.added.len(),
+        result.removed.len(),
+        result.changed.len(),
+        result.reordered.len(),
+    );
+    assert_eq!(counts, (2, 1, 1, 1));
+    assert_eq!(result.total_changes(), 5);
+    assert_eq!(result.removed[0].signature.to_string(), "(allow signal)");
+}
+
+/// Delegating can let a request through, so it counts as a grant.
+#[test]
+fn delegate_rules_count_as_grants() {
+    assert_eq!(
+        compare("", "(delegate signal)").privilege,
+        Privilege::Increased
+    );
+    assert_eq!(
+        compare("(delegate signal)", "").privilege,
+        Privilege::Decreased
+    );
+}

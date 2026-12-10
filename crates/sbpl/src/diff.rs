@@ -57,10 +57,6 @@ impl RuleSignature {
         out
     }
 
-    pub fn is_allow(&self) -> bool {
-        self.effect == Effect::Allow
-    }
-
     pub fn is_deny(&self) -> bool {
         self.effect == Effect::Deny
     }
@@ -206,17 +202,17 @@ pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
     let mut increased = false;
     let mut decreased = false;
     for (signature, _) in &remaining_added {
-        if signature.is_allow() || signature.effect == Effect::Delegate {
-            increased = true;
-        } else if signature.is_deny() {
+        if signature.is_deny() {
             decreased = true;
+        } else {
+            increased = true;
         }
     }
     for (signature, _) in &removed {
-        if signature.is_allow() || signature.effect == Effect::Delegate {
-            decreased = true;
-        } else if signature.is_deny() {
+        if signature.is_deny() {
             increased = true;
+        } else {
+            decreased = true;
         }
     }
 

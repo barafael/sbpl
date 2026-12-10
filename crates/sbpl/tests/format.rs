@@ -226,3 +226,16 @@ fn canonical_breaks_inside_quotes_and_empty_lists() {
         "'(aaaaaaaaaa\n  bbbbbbbbbb\n  cccccccccc)\n"
     );
 }
+
+#[test]
+fn canonical_ends_in_a_newline_unless_that_changes_the_last_token() {
+    for (source, expected) in [
+        ("foo", "foo\n"),
+        ("(a)", "(a)\n"),
+        ("\"#\\\\\"", "\"#\\\\\"\n"),
+        ("(a) #\\", "(a)\n\n#\\"),
+        ("", ""),
+    ] {
+        assert_eq!(canonical_at(source, 100), expected, "{source}");
+    }
+}

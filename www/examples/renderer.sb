@@ -1,0 +1,25 @@
+;; A browser-renderer style profile built from parameters and helpers.
+;; The analysis is partial: rules inside definitions and imports are not
+;; expanded, and paths come from (param …) at runtime.
+(version 1)
+(deny default (with partial-symbolication))
+
+(import "common.sb")
+
+(define (param-path name) (param name))
+(define (user-home-subpath relative)
+  (subpath (string-append (param "USER_HOME_DIR") relative)))
+
+(allow file-read*
+  (subpath (param-path "BUNDLE_PATH"))
+  (user-home-subpath "/Library/Fonts"))
+
+(if (param "ENABLE_LOGGING")
+  (allow file-write* (literal (param "LOG_FILE"))))
+
+(allow mach-lookup
+  (global-name "com.apple.fonts")
+  (global-name "com.apple.FontObjectsServer"))
+
+(allow iokit-open (iokit-user-client-class "IOSurfaceRootUserClient"))
+(allow ipc-posix-shm-read-data (ipc-posix-name-regex #"^/com\.example\.renderer\."))

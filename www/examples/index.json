@@ -1,0 +1,9 @@
+[
+  {"file": "app-sandbox.sb", "title": "App sandbox (with lint findings)"},
+  {"file": "formatting-mess.sb", "title": "Formatting mess"},
+  {"file": "renderer.sb", "title": "Renderer (dynamic constructs)"},
+  {"file": "syntax-tour.sb", "title": "Syntax tour"},
+  {"file": "broken.sb", "title": "Broken input (error recovery)"},
+  {"file": "diff-before.sb", "title": "Diff: before"},
+  {"file": "diff-after.sb", "title": "Diff: after"}
+]

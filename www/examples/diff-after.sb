@@ -1,0 +1,6 @@
+(version 1)
+(deny default)
+(allow file-read* (subpath "/usr/lib") (subpath "/System/Library") (subpath "/Library/Fonts"))
+(allow file-write* (subpath "/private/tmp") (with report))
+(allow mach-lookup (global-name "com.apple.cfprefsd.daemon"))
+(allow network-outbound (remote tcp "*:443"))

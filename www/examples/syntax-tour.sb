@@ -1,0 +1,15 @@
+;; Every kind of token the lexer knows. Open the Tree and Tokens tabs.
+#| a block comment
+   spanning lines |#
+#include "base.sb"
+(version 1)
+#if PLATFORM(MAC)
+(deny default)
+#else
+(deny default (with no-log))
+#endif
+(allow file-read* (literal "tab\there, quote \" and \\ backslash, \x41; and é"))
+(allow file-read* (regex #"^/Users/[^/]+/Library/(Caches|Logs)/"))
+'quoted `(quasi ,unquoted ,@spliced) #;(datum comment) #\a #t
+[UNSUPPORTED] (allow iokit-open [IOPlatformExpertDevice])
+{% if debug %}(allow process-info*){% endif %} {{ template_value }}

@@ -1,0 +1,10 @@
+(version 1)(deny default)
+  (allow file-read* (subpath "/usr/lib") (subpath "/System/Library") (literal "/etc/hosts") (literal "/etc/resolv.conf") (regex #"^/private/var/db/timezone/"))
+(allow     mach-lookup
+                (global-name "com.apple.system.logger")
+  (global-name "com.apple.system.notification_center"))
+      (allow file-write* ; scratch space
+   (subpath "/private/tmp")
+            (subpath "/private/var/folders"))
+(allow process-fork)(allow signal (target self))
+(allow iokit-open (iokit-user-client-class "IOSurfaceRootUserClient" "AGXDeviceUserClient"))

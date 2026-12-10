@@ -1,0 +1,6 @@
+(version 1)
+(deny default)
+(allow file-read* (subpath "/usr/lib") (subpath "/System/Library"))
+(allow file-write* (subpath "/private/tmp"))
+(allow mach-lookup (global-name "com.apple.cfprefsd.daemon"))
+(deny network*)

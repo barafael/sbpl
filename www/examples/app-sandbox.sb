@@ -1,0 +1,36 @@
+;; A desktop app's sandbox, with a few mistakes for the linter to find.
+;; Try the Probe tab: file-read-data on ~/Library paths, mach-lookup names.
+(version 1)
+(deny default)
+
+; Basics every process needs.
+(allow process-exec* (literal "/Applications/Notes Lite.app/Contents/MacOS/Notes Lite"))
+(allow sysctl-read)
+(allow file-read-metadata)
+
+; System libraries and frameworks.
+(allow file-read*
+  (subpath "/usr/lib")
+  (subpath "/System/Library/Frameworks")
+  (literal "/private/etc/hosts"))
+
+; The app's own container. Mistake: SBPL does not expand $HOME.
+(allow file-read* file-write*
+  (subpath "$HOME/Library/Containers/com.example.notes"))
+
+; Mistake: a regex filter given a plain string.
+(deny file-read-data (regex "\.keychain-db$"))
+
+; Mistake: typo in the operation name.
+(allow mach-lokup (global-name "com.apple.windowserver.active"))
+(allow mach-lookup
+  (global-name "com.apple.cfprefsd.daemon")
+  (global-name "com.apple.lsd.mapdb"))
+
+; Temporary files, except one lock file.
+(allow file-write*
+  (require-all
+    (subpath "/private/tmp")
+    (require-not (literal "/private/tmp/notes.lock"))))
+
+(allow network-outbound (remote tcp "*:443"))

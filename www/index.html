@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sbpl playground: Apple sandbox profiles, parsed in your browser</title>
+  <meta name="description" content="Lex, parse, lint, format, diff and probe Apple Sandbox Profile Language (SBPL) files in the browser, with the sbpl Rust crate compiled to WebAssembly.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%23334'/><text x='3' y='12' font-size='11' fill='%23fc6' font-family='monospace'>(</text><text x='9' y='12' font-size='11' fill='%23fc6' font-family='monospace'>)</text></svg>">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">(&thinsp;)</span>
+      <h1>sbpl <span class="muted">playground</span></h1>
+    </div>
+    <p class="tagline">Apple's sandbox profile language, parsed losslessly, linted, formatted, diffed and probed. Everything runs locally in WebAssembly.</p>
+    <nav class="top-actions">
+      <label class="field">Example
+        <select id="example"></select>
+      </label>
+      <button id="share" type="button" title="Copy a link that restores this profile and tab">Copy link</button>
+      <a class="button ghost" href="https://github.com/barafael/sbpl">Source</a>
+    </nav>
+  </header>
+
+  <div id="boot" class="banner">Loading the WebAssembly module…</div>
+  <div id="fatal" class="banner error" hidden></div>
+
+  <main class="workspace">
+    <section class="pane editor-pane" aria-label="Profile">
+      <div class="pane-head">
+        <span class="pane-title">profile.sb</span>
+        <span id="status" class="status" aria-live="polite"></span>
+      </div>
+      <div class="editor" id="editor">
+        <div class="gutter" id="gutter" aria-hidden="true"></div>
+        <div class="code">
+          <pre class="highlight" id="highlight" aria-hidden="true"></pre>
+          <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"
+                    aria-label="SBPL source" wrap="off"></textarea>
+        </div>
+      </div>
+      <div class="cursor-info" id="cursor-info"></div>
+    </section>
+
+    <section class="pane tools-pane" aria-label="Tools">
+      <div class="tabs" role="tablist" id="tabs">
+        <button role="tab" data-tab="diagnostics">Diagnostics <span class="count" id="count-diagnostics"></span></button>
+        <button role="tab" data-tab="rules">Rules <span class="count" id="count-rules"></span></button>
+        <button role="tab" data-tab="tree">Tree</button>
+        <button role="tab" data-tab="format">Format</button>
+        <button role="tab" data-tab="diff">Diff</button>
+        <button role="tab" data-tab="probe">Probe</button>
+        <button role="tab" data-tab="quote">Quote</button>
+        <button role="tab" data-tab="registry">Registry</button>
+        <button role="tab" data-tab="fuzz">Fuzz</button>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="diagnostics">
+        <div class="stats" id="stats"></div>
+        <label class="check"><input type="checkbox" id="include-info"> include info-level lints</label>
+        <ul class="diagnostics" id="diagnostics"></ul>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="rules" hidden>
+        <h3>Permission map</h3>
+        <p class="hint">Rules per operation family. A rule counts once per family it touches.</p>
+        <div class="families" id="families"></div>
+        <h3>Rules <span class="hint">in order; the last applicable rule wins</span></h3>
+        <ol class="rules" id="rules"></ol>
+        <div id="dynamics-box" hidden>
+          <h3>Dynamic constructs</h3>
+          <p class="hint">Imports, definitions and parameters: the static analysis cannot see through these, so it is partial.</p>
+          <ul class="chips" id="dynamics"></ul>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="tree" hidden>
+        <p class="hint">The lossless concrete syntax tree. Hover a node to highlight its source; click to select it.</p>
+        <div class="tree" id="tree"></div>
+        <h3>Tokens</h3>
+        <div class="chips" id="token-kinds"></div>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="format" hidden>
+        <div class="controls">
+          <label class="field">Style
+            <select id="fmt-style">
+              <option value="canonical">canonical</option>
+              <option value="preserve">preserve</option>
+            </select>
+          </label>
+          <label class="field">Indent <input id="fmt-indent" type="number" min="1" max="16" value="2"></label>
+          <label class="field">Width <input id="fmt-width" type="number" min="20" max="400" value="80"></label>
+          <button id="fmt-apply" type="button">Apply to editor</button>
+        </div>
+        <div class="badges" id="fmt-badges"></div>
+        <pre class="output" id="fmt-output"></pre>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="diff" hidden>
+        <p class="hint">Compares the editor (<em>before</em>) with the profile below (<em>after</em>), rule by rule. Layout, order and comments do not count; privilege direction does.</p>
+        <div class="controls">
+          <button id="diff-load" type="button">Load the example pair</button>
+          <button id="diff-copy" type="button">Copy editor into “after”</button>
+        </div>
+        <textarea id="diff-after" class="side-editor" spellcheck="false" wrap="off" aria-label="Profile after"></textarea>
+        <div id="diff-result"></div>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="probe" hidden>
+        <p class="hint">Would this request be allowed? A static reading: the last applicable rule decides, filters the probe cannot evaluate make the answer undetermined.</p>
+        <div class="controls">
+          <label class="field grow">Operation
+            <input id="probe-op" list="operations" value="file-read-data" autocomplete="off">
+          </label>
+          <label class="field grow">Path or name
+            <input id="probe-subject" value="/usr/lib/libSystem.B.dylib" autocomplete="off">
+          </label>
+        </div>
+        <datalist id="operations"></datalist>
+        <div class="chips" id="probe-suggestions"></div>
+        <div id="probe-verdict" class="verdict"></div>
+        <label class="check"><input type="checkbox" id="probe-all"> show rules that do not apply <span id="probe-all-count"></span></label>
+        <table class="trace" id="probe-trace"></table>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="quote" hidden>
+        <p class="hint">Turn arbitrary text into an SBPL string or regex literal, and decode literal bodies back.</p>
+        <label class="field block">Text
+          <textarea id="quote-input" class="small" spellcheck="false">/Users/me/Library/Application Support/"Notes"</textarea>
+        </label>
+        <dl class="quote-out" id="quote-out"></dl>
+        <label class="field block">Literal body to decode
+          <input id="decode-input" value="tab\there \x41 \&quot;quoted\&quot;" spellcheck="false">
+        </label>
+        <label class="check"><input type="checkbox" id="decode-regex"> regex literal (<code>#"…"</code>)</label>
+        <pre class="output small" id="decode-out"></pre>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="registry" hidden>
+        <p class="hint">Operations, filters and modifiers mined from a corpus of 15,000 real profiles, with how often each was seen.</p>
+        <input id="registry-search" class="search" placeholder="filter, e.g. mach or iokit" autocomplete="off">
+        <div class="registry" id="registry"></div>
+      </div>
+
+      <div class="panel" role="tabpanel" data-panel="fuzz" hidden>
+        <p class="hint">Mutation fuzzing of the parser and formatter, seeded from the editor's profile. Every case must stay lossless, idempotent and token- and rule-preserving under every formatter setting. Runs in a worker; case <em>n</em> of a seed is always the same input.</p>
+        <div class="controls">
+          <label class="field">Seed <input id="fuzz-seed" type="number" min="0" value="1"></label>
+          <label class="field">Cases <input id="fuzz-cases" type="number" min="1" max="1000000" value="2000"></label>
+          <button id="fuzz-start" type="button">Start</button>
+          <button id="fuzz-stop" type="button" disabled>Stop</button>
+        </div>
+        <progress id="fuzz-progress" max="1" value="0"></progress>
+        <div id="fuzz-status" class="status"></div>
+        <div id="fuzz-summary"></div>
+        <ul class="failures" id="fuzz-failures"></ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span id="version"></span>
+    <span>Dual-licensed MIT / Apache-2.0. Static analysis only: the kernel's evaluator is the authority.</span>
+  </footer>
+</body>
+</html>

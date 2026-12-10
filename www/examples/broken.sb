@@ -1,0 +1,5 @@
+;; Recovery: every byte still belongs to a token; errors become diagnostics.
+(version 1)
+(deny default))
+(allow file-read* (subpath "/usr/lib"]
+(allow mach-lookup (global-name "com.apple.unterminated

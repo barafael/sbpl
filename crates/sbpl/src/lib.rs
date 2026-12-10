@@ -18,6 +18,7 @@
 
 extern crate alloc;
 
+pub mod build;
 pub mod diff;
 pub mod format;
 pub mod lint;

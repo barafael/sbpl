@@ -2,6 +2,7 @@
 
 use proptest::prelude::*;
 use proptest::sample::Index;
+use sbpl::build;
 use sbpl::diff::{diff, Privilege, RuleDiff};
 use sbpl::format::{format, FormatOptions, Style};
 use sbpl::ops::{
@@ -159,6 +160,71 @@ proptest! {
             unescaped.push(if c == '\\' { chars.next().unwrap() } else { c });
         }
         prop_assert_eq!(unescaped, text);
+    }
+
+    // ----- writing
+
+    /// What is built is what is read back: no value can add a rule, change
+    /// one, or end its literal.
+    #[test]
+    fn built_profiles_read_back_as_built(
+        rules in proptest::collection::vec(
+            (
+                any::<bool>(),
+                proptest::sample::subsequence(arb::OPERATIONS, 1..=2),
+                proptest::collection::vec((any::<bool>(), arb::text()), 0..4),
+                arb::text(),
+                any::<bool>(),
+            ),
+            0..6,
+        ),
+    ) {
+        let clean = |text: &str| -> String { text.chars().filter(|c| !c.is_control()).collect() };
+        let mut profile = build::Profile::deny_default();
+        let mut expected = vec!["deny default".to_string()];
+        for (allow, operations, paths, message, commented) in rules {
+            let effect = if allow { Effect::Allow } else { Effect::Deny };
+            if commented {
+                profile.comment(&message);
+            }
+            let mut paths: Vec<_> = paths.into_iter().map(|(sub, p)| (sub, clean(&p))).collect();
+            let mut seen = std::collections::HashSet::new();
+            paths.retain(|path| seen.insert(path.clone()));
+            let filters = paths
+                .iter()
+                .map(|(sub, path)| if *sub { build::Filter::subpath(path) } else { build::Filter::literal(path) })
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            let message = clean(&message);
+            let head = match operations.as_slice() {
+                [one] => build::Rule::new(effect, *one),
+                [one, two] => build::Rule::new(effect, [*one, *two]),
+                _ => unreachable!(),
+            };
+            let rule = head.matching_any(filters);
+            prop_assert_eq!(rule.is_none(), paths.is_empty());
+            let Some(rule) = rule else { continue };
+            profile.push(rule.with(build::Modifier::message(&message).unwrap()));
+
+            let mut text = format!("{effect} {}", operations.join(" "));
+            for (sub, path) in &paths {
+                text += &format!(" ({} {})", if *sub { "subpath" } else { "literal" }, quote(path).unwrap());
+            }
+            text += &format!(" (with message {})", quote(&message).unwrap());
+            expected.push(text);
+        }
+        let source = profile.to_string();
+        let tree = sbpl::parse(&source);
+        prop_assert!(!tree.has_errors(), "{}", source);
+        let found: Vec<_> = analyze(&tree)
+            .rules
+            .iter()
+            .map(|rule| {
+                let rendered = sbpl::ops::render_rule(rule);
+                rendered[1..rendered.len() - 1].to_string()
+            })
+            .collect();
+        prop_assert_eq!(found, expected);
     }
 
     // ----- diff

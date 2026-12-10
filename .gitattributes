@@ -1,0 +1,4 @@
+# Fixtures and transcripts are byte-exact test data (CRLF, odd bytes).
+fixtures/** -text
+crates/sbpl-cli/tests/golden/** -text
+www/examples/*.sb -text

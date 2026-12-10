@@ -217,7 +217,10 @@ fn render(
             let mut out = pad;
             out.push_str(kind.marker());
             if let Some(child) = node.children.first() {
-                out.push_str(render(tree, child, indent, step, width).trim_start());
+                push_quoted(
+                    &mut out,
+                    render(tree, child, indent, step, width).trim_start(),
+                );
             }
             out
         }
@@ -317,12 +320,21 @@ fn inline(node: &SyntaxNode, source: &str) -> Option<String> {
             let mut out = String::new();
             out.push_str(kind.marker());
             if let Some(child) = node.children.first() {
-                out.push_str(&inline(child, source)?);
+                push_quoted(&mut out, &inline(child, source)?);
             }
             Some(out)
         }
         _ => Some(node.span.text(source).into()),
     }
+}
+
+/// Append a quoted datum after its prefix. `, @x` must keep its space:
+/// joined, `,@` would lex as unquote-splicing.
+fn push_quoted(out: &mut String, datum: &str) {
+    if out.ends_with(',') && datum.starts_with('@') {
+        out.push(' ');
+    }
+    out.push_str(datum);
 }
 
 /// Re-indent complete lines intersecting `[start, end)`.

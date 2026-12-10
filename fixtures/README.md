@@ -30,6 +30,12 @@ preserve:
 These files are small enough to review by hand and are the first line of
 defense for the lossless round-trip guarantee.
 
+## `fuzz/`
+
+Minimised inputs that once broke an invariant, found by mutation fuzzing
+(`xtask fuzz`, the playground). Most are malformed on purpose. See
+`fuzz/README.md`.
+
 ## `corpus-lite/`
 
 A 120-file subset of the full corpus. Every file is copied byte-for-byte from

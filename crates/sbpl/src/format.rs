@@ -5,13 +5,36 @@
 //! * [`Style::Canonical`] is deterministic and idempotent. It never reorders
 //!   forms (order is semantic) and leaves any form containing comments in its
 //!   original line layout, re-indented.
+//!
+//! Input with an unterminated string, regex, block comment or directive is
+//! returned unchanged by both styles: the literal runs to the end of input, so
+//! any layout change after its opener would change the literal's text.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::syntax::{NodeKind, Span, SyntaxNode, SyntaxTree, TokenKind};
+use strum::{Display, EnumIter, EnumString, IntoStaticStr};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+use crate::syntax::{DiagnosticCode, NodeKind, Span, SyntaxNode, SyntaxTree, TokenKind};
+
+/// Formatting style; named `preserve` and `canonical` in text.
+#[derive(
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Debug,
+    IntoStaticStr,
+    Display,
+    EnumString,
+    EnumIter,
+)]
+#[strum(serialize_all = "lowercase")]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(into = "&'static str"))]
 pub enum Style {
     Preserve,
     Canonical,
@@ -38,6 +61,9 @@ impl Default for FormatOptions {
 
 /// Format a tree.
 pub fn format(tree: &SyntaxTree, options: FormatOptions) -> String {
+    if has_unterminated_literal(tree) {
+        return String::from(tree.source());
+    }
     let step = options.indent.max(1);
     match options.style {
         Style::Preserve => reindent(tree, 0, tree.source().len(), 0, step),
@@ -45,8 +71,30 @@ pub fn format(tree: &SyntaxTree, options: FormatOptions) -> String {
     }
 }
 
+fn has_unterminated_literal(tree: &SyntaxTree) -> bool {
+    tree.diagnostics.iter().any(|d| {
+        matches!(
+            d.code,
+            DiagnosticCode::UnterminatedString
+                | DiagnosticCode::UnterminatedBlockComment
+                | DiagnosticCode::UnterminatedDirective
+        )
+    })
+}
+
 fn canonical(tree: &SyntaxTree, step: usize, width: usize) -> String {
     let source = tree.source();
+    // Canonical layout starts every top-level form on its own line. A
+    // top-level `#if`-like atom is an atom only because it is mid-line; at
+    // column 0 it would re-lex as a directive, so keep the line layout.
+    if tree
+        .root
+        .children
+        .iter()
+        .any(|node| node.is_atom() && atom_would_be_directive(node.text(source)))
+    {
+        return reindent(tree, 0, source.len(), 0, step);
+    }
     let mut out = String::new();
     let mut cursor = 0usize;
 
@@ -78,10 +126,22 @@ fn canonical(tree: &SyntaxTree, step: usize, width: usize) -> String {
     while out.ends_with('\n') {
         out.pop();
     }
-    if !out.is_empty() {
+    // A bare `#\` only lexes as such at end of input: followed by a newline
+    // it would become the newline character literal `#\⏎`.
+    if !out.is_empty() && !ends_with_bare_char_prefix(tree) {
         out.push('\n');
     }
     out
+}
+
+fn ends_with_bare_char_prefix(tree: &SyntaxTree) -> bool {
+    let source = tree.source();
+    tree.tokens()
+        .iter()
+        .rev()
+        .find(|t| !t.kind.is_trivia())
+        .is_some_and(|t| t.kind == TokenKind::Atom && t.span.text(source) == "#\\")
+        && source.trim_end().ends_with("#\\")
 }
 
 fn render(
@@ -315,14 +375,17 @@ fn reindent(
         }
     }
 
-    // Depth at each line start, and whether the first token is a closer.
-    let mut depths = alloc::vec![0usize; line_starts.len()];
+    // Raw depth at each line start, and whether the first token is a closer.
+    // Unbalanced closers can drive the raw depth negative; levels are taken
+    // relative to the depth where the span starts.
+    let mut depths = alloc::vec![0i64; line_starts.len()];
+    let mut base_depth = None;
     let mut first_is_close = alloc::vec![false; line_starts.len()];
     let mut depth = 0i64;
     let mut tokens = tree.tokens().iter().peekable();
     let mut saw_first: Vec<bool> = alloc::vec![false; line_starts.len()];
     for line in 0..line_starts.len() {
-        depths[line] = depth.max(0) as usize;
+        depths[line] = depth;
         let line_end = line_starts.get(line + 1).copied().unwrap_or(source.len());
         while let Some(token) = tokens.peek() {
             if token.span.start >= line_end {
@@ -330,6 +393,9 @@ fn reindent(
             }
             let token = *token;
             tokens.next();
+            if base_depth.is_none() && token.span.start >= start {
+                base_depth = Some(depth);
+            }
             if token.kind.is_trivia() {
                 continue;
             }
@@ -376,11 +442,20 @@ fn reindent(
         } else {
             (trimmed, "")
         };
-        if body.is_empty() {
+        // Blank lines get no indentation. A stray `\r` without `\n` is
+        // whitespace too; indenting it would make the next pass, which sees
+        // `\r\n` once a newline follows, disagree.
+        if body.trim_matches([' ', '\t', '\r']).is_empty() {
+            out.push_str(body);
             out.push_str(newline);
             continue;
         }
-        let mut level = depths[line];
+        // The span's first line starts at the span's own depth.
+        let mut level = if line == start_line {
+            0
+        } else {
+            (depths[line] - base_depth.unwrap_or(depth)).max(0) as usize
+        };
         if first_is_close[line] {
             level = level.saturating_sub(1);
         }

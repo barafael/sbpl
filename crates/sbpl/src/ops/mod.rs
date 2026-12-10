@@ -277,7 +277,7 @@ pub fn analyze(tree: &SyntaxTree) -> Analysis {
         analysis: Analysis::new(),
         seen_dynamics: BTreeSet::new(),
     };
-    for node in &tree.root.children {
+    for node in tree.root.datums() {
         walker.walk(node, tree.source());
     }
     walker.analysis
@@ -318,8 +318,8 @@ impl Walker {
             }
             "version" => {
                 let value = node
-                    .children
-                    .get(1)
+                    .datums()
+                    .nth(1)
                     .map(|n| n.text(source).to_string())
                     .unwrap_or_default();
                 let version = Version {
@@ -332,7 +332,7 @@ impl Walker {
                 self.analysis.versions.push(version);
             }
             "begin" => {
-                for child in &node.children[1..] {
+                for child in node.datums().skip(1) {
                     self.walk(child, source);
                 }
             }
@@ -340,7 +340,7 @@ impl Walker {
                 if let Some(kind) = DynamicKind::from_head(head) {
                     self.push_dynamic(kind, head, node.span);
                     if kind == DynamicKind::Conditional || kind == DynamicKind::Let {
-                        for child in &node.children[1..] {
+                        for child in node.datums().skip(1) {
                             self.walk(child, source);
                         }
                     }
@@ -354,7 +354,7 @@ impl Walker {
     }
 
     fn scan_dynamics(&mut self, node: &SyntaxNode, source: &str) {
-        for child in &node.children {
+        for child in node.datums() {
             if !child.is_list() {
                 continue;
             }
@@ -381,7 +381,7 @@ fn parse_rule(node: &SyntaxNode, source: &str) -> (Rule, Vec<Diagnostic>) {
     let mut modifiers = Vec::new();
     let mut diagnostics = Vec::new();
 
-    for child in &node.children[1..] {
+    for child in node.datums().skip(1) {
         match &child.kind {
             NodeKind::Atom => {
                 let text = child.text(source);
@@ -443,12 +443,12 @@ fn parse_rule(node: &SyntaxNode, source: &str) -> (Rule, Vec<Diagnostic>) {
 fn parse_modifier(node: &SyntaxNode, source: &str) -> Modifier {
     let mut args = Vec::new();
     let name = node
-        .children
-        .get(1)
+        .datums()
+        .nth(1)
         .filter(|n| n.is_atom())
         .map(|n| n.text(source).to_string())
         .unwrap_or_default();
-    for child in node.children.iter().skip(2) {
+    for child in node.datums().skip(2) {
         args.push(value::value_from_node(child, source));
     }
     Modifier {
@@ -463,7 +463,7 @@ fn parse_filter(node: &SyntaxNode, source: &str) -> Filter {
     let combinator = registry::is_combinator(&name);
     let mut args = Vec::new();
     let mut nested = Vec::new();
-    for child in &node.children[1..] {
+    for child in node.datums().skip(1) {
         if combinator && child.is_list() && child.head_atom(source).is_some() {
             nested.push(parse_filter(child, source));
         } else {

@@ -110,9 +110,17 @@ impl SyntaxNode {
         matches!(self.kind, NodeKind::Atom)
     }
 
-    /// First child, when the node is a non-empty list.
+    /// Children that are data: every child except datum comments (`#;x`),
+    /// which the language ignores.
+    pub fn datums(&self) -> impl Iterator<Item = &SyntaxNode> {
+        self.children
+            .iter()
+            .filter(|child| child.kind != NodeKind::DatumComment)
+    }
+
+    /// First datum, when the node is a non-empty list.
     pub fn head(&self) -> Option<&SyntaxNode> {
-        self.children.first()
+        self.datums().next()
     }
 
     /// First child as an atom's text.

@@ -175,3 +175,12 @@ fn unclosed_input_is_left_alone() {
     assert_eq!(first, second);
     assert_eq!(first.matches("(allow").count(), 1);
 }
+
+/// More fuzz regressions live in `fixtures/fuzz/` (see `sbpl-check`).
+#[test]
+fn unterminated_literals_are_returned_verbatim() {
+    let source = "(allow file-read*\n      (literal \"/a\n   b";
+    for style in [Style::Canonical, Style::Preserve] {
+        assert_eq!(format(&sbpl::parse(source), options(style)), source);
+    }
+}

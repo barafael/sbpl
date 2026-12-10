@@ -155,8 +155,9 @@ pub fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
         }
         crate::syntax::NodeKind::List(_) => {
             if let Some(head) = node.head_atom(source) {
-                let items = node.children[1..]
-                    .iter()
+                let items = node
+                    .datums()
+                    .skip(1)
                     .map(|child| value_from_node(child, source))
                     .collect();
                 match head {
@@ -176,8 +177,7 @@ pub fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
                 }
             } else {
                 ValueKind::List(
-                    node.children
-                        .iter()
+                    node.datums()
                         .map(|child| value_from_node(child, source))
                         .collect(),
                 )
@@ -186,8 +186,7 @@ pub fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
         crate::syntax::NodeKind::Directive => ValueKind::Other(node.text(source).into()),
         crate::syntax::NodeKind::DatumComment => ValueKind::Other(node.text(source).into()),
         crate::syntax::NodeKind::Root => ValueKind::List(
-            node.children
-                .iter()
+            node.datums()
                 .map(|child| value_from_node(child, source))
                 .collect(),
         ),

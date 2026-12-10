@@ -183,3 +183,35 @@ fn complete_input_has_no_unexpected_eof() {
         );
     }
 }
+
+/// A prefix or unclosed list at end of input ends at its last significant
+/// token; trailing trivia stays outside so layout cannot leak into the node.
+#[test]
+fn incomplete_forms_end_at_their_last_token() {
+    let source = "(allow (m #;   \n\n";
+    let tree = sbpl::parse(source);
+    let rule = &tree.root.children[0];
+    assert!(!rule.closed);
+    assert_eq!(rule.span.end, "(allow (m #;".len());
+    let inner = &rule.children[1];
+    let comment = &inner.children[1];
+    assert_eq!(comment.kind, NodeKind::DatumComment);
+    assert_eq!(comment.text(source), "#;");
+    assert!(tree
+        .diagnostics
+        .iter()
+        .any(|d| d.code == DiagnosticCode::UnexpectedEof && d.span.start == source.len()));
+
+    let tree = sbpl::parse("(a 'x\n  ");
+    assert_eq!(tree.root.children[0].text(tree.source()), "(a 'x");
+}
+
+#[test]
+fn datums_skip_datum_comments() {
+    let source = "(#;skipped allow #;(literal \"/x\") file-read*)";
+    let tree = sbpl::parse(source);
+    let list = &tree.root.children[0];
+    let datums: Vec<&str> = list.datums().map(|n| n.text(source)).collect();
+    assert_eq!(datums, ["allow", "file-read*"]);
+    assert_eq!(list.head_atom(source), Some("allow"));
+}

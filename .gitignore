@@ -2,3 +2,7 @@
 *.profraw
 *.profdata
 .DS_Store
+/wasm/target/
+/www/pkg/
+/www/fixtures/
+node_modules/

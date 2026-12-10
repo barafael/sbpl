@@ -243,3 +243,24 @@ fn hex_escapes_decode_with_optional_terminator() {
     assert_eq!(decode_plain_body("\\x4é"), "x4é");
     assert_eq!(decode_regex_body("\\x41"), "\\x41");
 }
+
+/// `#;` comments out the next datum; the analysis must not see it.
+#[test]
+fn datum_comments_are_not_rule_parts() {
+    let source = "(#;x allow #;network* file-read* #;(literal \"/x\") (subpath \"/a\" #;\"/b\") #;(with report))\n\
+                  (#;(version 2) version 1)";
+    let analysis = analyze(&sbpl::parse(source));
+    assert_eq!(analysis.rules.len(), 1);
+    let rule = &analysis.rules[0];
+    assert_eq!(rule.effect, Effect::Allow);
+    let names: Vec<&str> = rule.operations.iter().map(|o| o.name.as_str()).collect();
+    assert_eq!(names, ["file-read*"]);
+    assert_eq!(rule.filters.len(), 1);
+    assert_eq!(rule.filters[0].args.len(), 1);
+    assert!(rule.modifiers.is_empty());
+    assert_eq!(rule.signature(), "allow file-read* (subpath \"/a\")");
+    assert_eq!(
+        analysis.version.as_ref().map(|v| v.value.as_str()),
+        Some("1")
+    );
+}

@@ -83,7 +83,10 @@ impl<'a> Parser<'a> {
                 "unexpected end of input",
                 Span::empty(at),
             ));
-            return SyntaxNode::new(NodeKind::Error, Span::empty(at));
+            // The placeholder sits right after the prefix, so the prefix node
+            // does not swallow trailing trivia (which the formatter rewrites).
+            let anchor = self.significant_end().unwrap_or(at);
+            return SyntaxNode::new(NodeKind::Error, Span::empty(anchor));
         };
         match token.kind {
             TokenKind::OpenParen => self.parse_list(Delimiter::Paren, depth),
@@ -153,6 +156,15 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// End of the last non-trivia token consumed so far.
+    fn significant_end(&self) -> Option<usize> {
+        self.tokens[..self.pos]
+            .iter()
+            .rev()
+            .find(|t| !t.kind.is_trivia())
+            .map(|t| t.span.end)
+    }
+
     fn parse_list(&mut self, delimiter: Delimiter, depth: usize) -> SyntaxNode {
         let open = match self.bump() {
             Some(t) => t,
@@ -181,7 +193,9 @@ impl<'a> Parser<'a> {
                         "unclosed list at end of input",
                         open.span,
                     ));
-                    end = self.source.len();
+                    // End at the last significant token, not at EOF, so the
+                    // list does not swallow trailing trivia.
+                    end = self.significant_end().unwrap_or(open.span.end);
                     closed = false;
                     break;
                 }

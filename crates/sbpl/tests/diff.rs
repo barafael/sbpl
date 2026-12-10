@@ -121,3 +121,18 @@ fn default_posture_changes_are_visible() {
     // profile, so this is a pure increase.
     assert_eq!(result.privilege, Some(Privilege::Increased));
 }
+
+/// A rule without filters matches everything, so its first filter narrows it
+/// and losing the last one widens it.
+#[test]
+fn an_unfiltered_rule_is_the_widest() {
+    let all = "(allow file-read*)";
+    let some = "(allow file-read* (subpath \"/a\"))";
+    assert_eq!(compare(all, some).privilege, Some(Privilege::Decreased));
+    assert_eq!(compare(some, all).privilege, Some(Privilege::Increased));
+
+    let all = "(deny file-read*)";
+    let some = "(deny file-read* (subpath \"/a\"))";
+    assert_eq!(compare(all, some).privilege, Some(Privilege::Increased));
+    assert_eq!(compare(some, all).privilege, Some(Privilege::Decreased));
+}

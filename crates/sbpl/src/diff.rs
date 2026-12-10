@@ -204,24 +204,15 @@ pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
     // Filter-set changes on a paired rule widen or narrow that rule. A pure
     // replacement (both added and removed) is reported as mixed.
     for change in &changed {
-        let filters_added = change
-            .after
-            .filters
-            .iter()
-            .any(|filter| !change.before.filters.contains(filter));
-        let filters_removed = change
-            .before
-            .filters
-            .iter()
-            .any(|filter| !change.after.filters.contains(filter));
+        let (widened, narrowed) = filter_change(&change.before.filters, &change.after.filters);
         match change.before.effect {
             Effect::Allow | Effect::Delegate => {
-                increased |= filters_added;
-                decreased |= filters_removed;
+                increased |= widened;
+                decreased |= narrowed;
             }
             Effect::Deny => {
-                decreased |= filters_added;
-                increased |= filters_removed;
+                decreased |= widened;
+                increased |= narrowed;
             }
         }
     }
@@ -251,6 +242,21 @@ pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
         changed,
         unchanged,
         privilege,
+    }
+}
+
+/// Whether a rule whose filters went from `before` to `after` matches more
+/// requests, and whether it matches fewer. Filters are alternatives, so each
+/// one widens the rule, except that a rule with none matches everything.
+fn filter_change(before: &[String], after: &[String]) -> (bool, bool) {
+    match (before.is_empty(), after.is_empty()) {
+        (true, true) => (false, false),
+        (true, false) => (false, true),
+        (false, true) => (true, false),
+        (false, false) => (
+            after.iter().any(|filter| !before.contains(filter)),
+            before.iter().any(|filter| !after.contains(filter)),
+        ),
     }
 }
 

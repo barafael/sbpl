@@ -120,8 +120,9 @@ pub struct Rule {
 }
 
 impl Rule {
-    /// Canonical, order-insensitive signature. Operations and filters inside a
-    /// rule are ANDed, so their order does not change meaning.
+    /// Canonical, order-insensitive signature. A rule covers each of its
+    /// operations, and its filters are alternatives, so neither order changes
+    /// meaning.
     pub fn signature(&self) -> String {
         let mut ops: Vec<&str> = self.operations.iter().map(|o| o.name.as_str()).collect();
         ops.sort_unstable();

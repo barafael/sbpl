@@ -9,8 +9,16 @@ publish = false
 
 [features]
 serde = ["dep:serde", "sbpl/serde"]
+# The `arb` module: proptest strategies for profiles with a known meaning.
+proptest = ["dep:proptest"]
 
 [dependencies]
 sbpl = { workspace = true }
 strum = { workspace = true, features = ["std"] }
 serde = { version = "1", optional = true, features = ["derive"] }
+proptest = { version = "1", optional = true, default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# Enables `arb` for this crate's own tests.
+sbpl-check = { path = ".", features = ["proptest"] }
+proptest = { version = "1", default-features = false, features = ["std"] }

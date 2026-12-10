@@ -9,6 +9,9 @@
 //!   deterministically, so any failure can be rebuilt from its numbers;
 //! * [`shrink`] reduces a failing input while a predicate still holds.
 
+#[cfg(feature = "proptest")]
+pub mod arb;
+
 use std::fmt;
 
 use sbpl::format::{format, FormatOptions, Style};
@@ -121,29 +124,58 @@ pub fn check(source: &str) -> Vec<Violation> {
             setting: None,
         });
     }
-    let tokens = non_trivia(&tree);
-    let rules = rule_signatures(&tree);
+    let expected = Expected::of(&tree);
     for setting in Setting::all() {
-        let options = setting.options();
-        let output = format(&tree, options);
-        let reparsed = sbpl::parse(&output);
-        let mut fail = |invariant| {
-            violations.push(Violation {
-                invariant,
-                setting: Some(setting),
-            });
-        };
-        if format(&reparsed, options) != output {
-            fail(Invariant::Idempotent);
-        }
-        if non_trivia(&reparsed) != tokens {
-            fail(Invariant::TokensPreserved);
-        }
-        if rule_signatures(&reparsed) != rules {
-            fail(Invariant::RulesPreserved);
-        }
+        violations.extend(
+            expected
+                .broken(setting.options())
+                .into_iter()
+                .map(|invariant| Violation {
+                    invariant,
+                    setting: Some(setting),
+                }),
+        );
     }
     violations
+}
+
+/// The formatter invariants broken under one set of options (any indent
+/// and width, not only the [`Setting`]s [`check`] tries).
+pub fn format_invariants(tree: &SyntaxTree, options: FormatOptions) -> Vec<Invariant> {
+    Expected::of(tree).broken(options)
+}
+
+/// What formatting must keep, computed once per input.
+struct Expected<'a> {
+    tree: &'a SyntaxTree,
+    tokens: Vec<(&'static str, &'a str)>,
+    rules: Vec<String>,
+}
+
+impl<'a> Expected<'a> {
+    fn of(tree: &'a SyntaxTree) -> Self {
+        Expected {
+            tree,
+            tokens: non_trivia(tree),
+            rules: rule_signatures(tree),
+        }
+    }
+
+    fn broken(&self, options: FormatOptions) -> Vec<Invariant> {
+        let mut broken = Vec::new();
+        let output = format(self.tree, options);
+        let reparsed = sbpl::parse(&output);
+        if format(&reparsed, options) != output {
+            broken.push(Invariant::Idempotent);
+        }
+        if non_trivia(&reparsed) != self.tokens {
+            broken.push(Invariant::TokensPreserved);
+        }
+        if rule_signatures(&reparsed) != self.rules {
+            broken.push(Invariant::RulesPreserved);
+        }
+        broken
+    }
 }
 
 /// A fuzz case that broke at least one invariant.
@@ -189,6 +221,7 @@ pub const FRAGMENTS: &[&str] = &[
     "`",
     ",",
     ",@",
+    "@",
     "\n",
     "\r\n",
     "\r",

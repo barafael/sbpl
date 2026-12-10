@@ -16,3 +16,4 @@ shrunk, as `<invariant>-<hash>.sb`; rename them after the bug once fixed.
 | `datum-comment-*.sb`, `quote-at-eof.sb` | a `#;` or quote prefix (or unclosed list) at end of input spanned the trailing whitespace, and datum comments were counted as rule arguments, so rule signatures changed with layout |
 | `lone-carriage-return*.sb` | a line holding only `\r` was indented, then seen as blank on the second pass |
 | `unquote-*-at*.sb` | canonical layout joined `, @x` into `,@x`, which lexes as unquote-splicing |
+| `newline-char-literal-then-indented-line.sb` | removing indentation after a `#\` newline character literal glued the next token onto it |

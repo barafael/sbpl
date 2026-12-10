@@ -385,6 +385,14 @@ fn reindent(
         {
             *slot = true;
         }
+        // An atom ending in a newline (`#\` + newline, the newline character)
+        // touches the next line: removing that line's indentation would let
+        // its first token run into the atom.
+        if token.kind == TokenKind::Atom && token.text(source).ends_with('\n') {
+            if let Some(slot) = frozen.get_mut(last + 1) {
+                *slot = true;
+            }
+        }
     }
 
     // Raw depth at each line start, and whether the first token is a closer.

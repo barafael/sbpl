@@ -339,6 +339,12 @@ pub fn quote_regex(pattern: &str) -> Result<String, QuoteError> {
     refuse_long(display_regex(pattern), 3)
 }
 
+/// How many bytes `text` takes between the quotes of the literal that
+/// [`quote`] writes, to compare with [`MAX_LITERAL_LEN`].
+pub fn quoted_len(text: &str) -> usize {
+    text.len() + text.matches(['"', '\\']).count()
+}
+
 /// `text` with every regex metacharacter escaped, so that inside a pattern it
 /// matches only itself. Pass the finished pattern to [`quote_regex`].
 pub fn escape_regex(text: &str) -> String {

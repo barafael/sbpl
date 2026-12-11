@@ -1,71 +1,68 @@
-use sbpl::build::{Arg, Filter, Modifier, Name, Profile, Rule};
+use sbpl::build::{Arg, Filter, Modifier, Name, Rule, Rules, WriteError};
 use sbpl::lint::LintOptions;
 use sbpl::ops::QuoteError;
 use sbpl::DiagnosticCode;
 
-fn literal(path: &str) -> Filter {
-    Filter::literal(path).unwrap()
+fn rules(rules: impl IntoIterator<Item = Rule>) -> Rules {
+    let mut out = Rules::new();
+    out.extend(rules);
+    out
 }
 
 #[test]
 fn no_filters_is_no_rule() {
     assert_eq!(Rule::allow("process-exec").matching_any([]), None);
     assert_eq!(
-        Rule::allow("process-exec").unfiltered().to_string(),
-        "(allow process-exec)"
+        Rule::allow("process-exec")
+            .unfiltered()
+            .to_sbpl()
+            .as_deref(),
+        Ok("(allow process-exec)")
     );
 
-    let mut profile = Profile::new();
-    profile.extend(Rule::allow("process-exec").matching_any([]));
-    assert_eq!(profile.to_string(), "(version 1)\n");
+    let none = rules(Rule::allow("process-exec").matching_any([]));
+    assert_eq!(none.to_profile().as_deref(), Ok("(version 1)\n"));
+    assert_eq!(none.to_sbpl().as_deref(), Ok(""));
 }
 
 #[test]
 fn rules_on_one_line_or_several() {
     let rule = Rule::deny(["file-read*", "file-write*"])
-        .matching_any([literal("/a"), literal("/b"), literal("/a")])
+        .matching_any(["/a", "/b", "/a"].map(Filter::literal))
         .unwrap()
-        .with(Modifier::message("tag").unwrap())
+        .with(Modifier::message("tag"))
         .with(Modifier::new("no-report", []));
     assert_eq!(
-        rule.to_string(),
-        r#"(deny file-read* file-write* (literal "/a") (literal "/b") (with message "tag") (with no-report))"#
+        rule.to_sbpl().as_deref(),
+        Ok(
+            r#"(deny file-read* file-write* (literal "/a") (literal "/b") (with message "tag") (with no-report))"#
+        )
     );
     assert_eq!(
-        format!("{rule:#}"),
-        r#"(deny file-read* file-write*
+        rule.multiline().to_sbpl().as_deref(),
+        Ok(r#"(deny file-read* file-write*
   (literal "/a")
   (literal "/b")
   (with message "tag")
-  (with no-report))"#
+  (with no-report))"#)
     );
 }
 
 #[test]
-fn a_profile_breaks_rules_wider_than_100_characters() {
+fn rules_wider_than_100_characters_are_broken() {
     for (len, lines) in [(100, 1), (101, 2)] {
         let path = "é".repeat(len - "(deny file-read* (literal \"\"))".len());
-        let rule = Rule::deny("file-read*").matching(literal(&path));
-        assert_eq!(rule.to_string().chars().count(), len);
-        let mut profile = Profile::new();
-        profile.push(rule);
-        assert_eq!(profile.to_string().lines().count(), 1 + lines);
+        let rule = Rule::deny("file-read*").matching(Filter::literal(path));
+        assert_eq!(rule.to_sbpl().unwrap().lines().count(), lines, "{len}");
     }
 }
 
 #[test]
 fn every_kind_of_argument() {
-    let path = Filter::text("path-literal", "/s").unwrap();
     for (filter, text) in [
-        (Filter::subpath("/a\"b").unwrap(), r#"(subpath "/a\"b")"#),
-        (
-            Filter::regex(r"^/a\.b$").unwrap(),
-            r##"(regex #"^/a\.b$")"##,
-        ),
-        (
-            Filter::global_name("com.x").unwrap(),
-            r#"(global-name "com.x")"#,
-        ),
+        (Filter::subpath("/a\"b"), r#"(subpath "/a\"b")"#),
+        (Filter::regex(r"^/a\.b$"), r##"(regex #"^/a\.b$")"##),
+        (Filter::global_name("com.x"), r#"(global-name "com.x")"#),
         (Filter::new("target", [Arg::name("self")]), "(target self)"),
         (
             Filter::new("fcntl-command", [Arg::number(80), Arg::number(110)]),
@@ -80,56 +77,110 @@ fn every_kind_of_argument() {
             "(ioctl-command #x80017472)",
         ),
         (
-            Filter::new("subpath", [Arg::param("HOME").unwrap()]),
+            Filter::new("subpath", [Arg::param("HOME")]),
             r#"(subpath (param "HOME"))"#,
         ),
         (
-            Filter::new("remote", [Arg::name("unix-socket"), path.into()]),
+            Filter::new(
+                "remote",
+                [
+                    Arg::name("unix-socket"),
+                    Filter::text("path-literal", "/s").into(),
+                ],
+            ),
             r#"(remote unix-socket (path-literal "/s"))"#,
         ),
     ] {
-        assert_eq!(filter.to_string(), text);
+        assert_eq!(filter, text);
+        assert_eq!(filter.to_sbpl().as_deref(), Ok(text));
         assert!(!sbpl::parse(text).has_errors());
     }
 }
 
 #[test]
+fn a_filter_equals_the_text_it_is_written_as_and_no_other() {
+    assert_eq!(Filter::literal("/a"), *r#"(literal "/a")"#);
+    assert_ne!(Filter::literal("/a"), *r#"(literal "/b")"#);
+    assert_eq!(
+        ["/a", "/b"].map(Filter::literal),
+        [r#"(literal "/a")"#, r#"(literal "/b")"#]
+    );
+    // It cannot be written.
+    assert_ne!(Filter::literal("\n"), *"(literal \"\n\")");
+}
+
+#[test]
 fn combined_filters() {
-    let (a, b) = (literal("/a"), literal("/b"));
-    let text = |filter: Option<Filter>| filter.map(|f| f.to_string());
+    let (a, b) = (Filter::literal("/a"), Filter::literal("/b"));
     assert_eq!(Filter::all([]), None);
     assert_eq!(Filter::any([]), None);
     assert_eq!(Filter::all([a.clone(), a.clone()]), Some(a.clone()));
     assert_eq!(
-        text(Filter::all([a.clone(), b.clone()])).as_deref(),
-        Some(r#"(require-all (literal "/a") (literal "/b"))"#)
+        Filter::all([a.clone(), b.clone()]).unwrap(),
+        r#"(require-all (literal "/a") (literal "/b"))"#
     );
     assert_eq!(
-        text(Filter::any([b.clone(), a.clone()])).as_deref(),
-        Some(r#"(require-any (literal "/b") (literal "/a"))"#)
+        Filter::any([b.clone(), a.clone()]).unwrap(),
+        r#"(require-any (literal "/b") (literal "/a"))"#
     );
     assert_eq!(a.clone().except([]), a);
     assert_eq!(
-        a.except([b.clone(), b]).to_string(),
+        a.except([b.clone(), b]),
         r#"(require-all (literal "/a") (require-not (literal "/b")))"#
     );
 }
 
 #[test]
-fn values_are_refused_as_by_quote() {
-    let control = |offset| {
-        Err(QuoteError::ControlCharacter {
-            offset,
-            character: '\n',
-        })
-    };
-    assert_eq!(Filter::literal("/a\n"), control(2));
-    assert_eq!(Filter::regex("\n"), control(0));
+fn a_bad_value_anywhere_is_reported_when_writing() {
+    let bad = || Filter::literal("/a\n");
+    let message = Modifier::message("/a\n");
+    for rule in [
+        Rule::deny("signal").matching(bad()),
+        Rule::deny("signal").matching(Filter::not(bad())),
+        Rule::deny("signal").matching(Filter::subpath("/").except([bad()])),
+        Rule::deny("signal").matching(Filter::new("remote", [bad().into()])),
+        Rule::deny("signal").matching(Filter::new("subpath", [Arg::param("/a\n")])),
+        Rule::deny("signal").matching(Filter::regex("/a\n")),
+        Rule::deny("signal").unfiltered().with(message),
+    ] {
+        let expected = WriteError::Value {
+            value: "/a\n".to_string(),
+            source: QuoteError::ControlCharacter {
+                offset: 2,
+                character: '\n',
+            },
+        };
+        assert_eq!(rule.to_sbpl(), Err(expected.clone()));
+        assert_eq!(rule.clone().multiline().to_sbpl(), Err(expected.clone()));
+
+        let mut part = rules([Rule::deny("default").unfiltered()]);
+        part.append(rules([rule]));
+        assert_eq!(part.to_sbpl(), Err(expected.clone()));
+        assert_eq!(part.to_profile(), Err(expected));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn paths_are_text_if_they_are_utf8() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::{Path, PathBuf};
+
+    assert_eq!(Filter::subpath(Path::new("/a")), r#"(subpath "/a")"#);
+    let owned = [PathBuf::from("/a"), PathBuf::from("/b")];
     assert_eq!(
-        Arg::param("a\n"),
-        control(1).map(|_: Filter| unreachable!())
+        owned.iter().map(Filter::subpath).collect::<Vec<_>>(),
+        [r#"(subpath "/a")"#, r#"(subpath "/b")"#]
     );
-    assert!(Modifier::message("\n").is_err());
+
+    let broken = Path::new(OsStr::from_bytes(b"/a\xff"));
+    assert_eq!(
+        Filter::subpath(broken).to_sbpl(),
+        Err(WriteError::NotUtf8 {
+            value: "/a\u{fffd}".to_string()
+        })
+    );
 }
 
 #[test]
@@ -155,14 +206,14 @@ fn a_static_name_must_be_one() {
 
 #[test]
 fn comments_cannot_hold_rules() {
-    let mut profile = Profile::allow_default();
-    profile.comment("one\n(deny default)\r(deny signal)\n\n|# #|");
+    let mut out = rules([Rule::allow("default").unfiltered()]);
+    out.comment("one\n(deny default)\r(deny signal)\n\n|# #|");
+    let text = out.to_profile().unwrap();
     assert_eq!(
-        profile.to_string(),
+        text,
         "(version 1)\n(allow default)\n\n; one\n; (deny default) (deny signal)\n;\n; |# #|\n"
     );
-    let analysis = sbpl::ops::analyze(&sbpl::parse(&profile.to_string()));
-    assert_eq!(analysis.rules.len(), 1);
+    assert_eq!(sbpl::ops::analyze(&sbpl::parse(&text)).rules.len(), 1);
 }
 
 #[test]
@@ -179,43 +230,36 @@ fn included_text_must_parse_and_cannot_reach_the_next_rule() {
         "(a) \\",
         "(a) #\\",
     ] {
-        let mut profile = Profile::new();
-        match profile.include(broken) {
-            Err(error) => assert!(!error.errors.is_empty()),
+        let mut out = Rules::new();
+        out.include(broken);
+        out.push(Rule::deny("signal").unfiltered());
+        match out.to_sbpl() {
+            Err(WriteError::Include { source }) => assert_eq!(source.text, broken),
+            Err(other) => panic!("{other:?}"),
             // Accepted, so it must leave the next rule alone.
-            Ok(()) => {
-                profile.push(Rule::deny("signal").unfiltered());
-                let rules = sbpl::ops::analyze(&sbpl::parse(&profile.to_string())).rules;
-                assert_eq!(
-                    rules.last().unwrap().signature(),
-                    "deny signal",
-                    "{broken:?}"
-                );
+            Ok(text) => {
+                let rules = sbpl::ops::analyze(&sbpl::parse(&text)).rules;
+                assert_eq!(rules.last().unwrap().signature(), "deny signal", "{text}");
             }
         }
     }
 
-    let error = Profile::new().include("(allow signal").unwrap_err();
+    let mut out = Rules::new();
+    out.include("");
+    out.include("(deny default) ; no newline");
+    out.push(Rule::allow("signal").unfiltered());
     assert_eq!(
-        error.to_string(),
-        "the included text is not SBPL: error[parse.unclosed-list]: unclosed list at end of input"
-    );
-
-    let mut profile = Profile::new();
-    profile.include("").unwrap();
-    profile.include("(deny default) ; no newline").unwrap();
-    profile.push(Rule::allow("signal").unfiltered());
-    assert_eq!(
-        profile.to_string(),
-        "(version 1)\n(deny default) ; no newline\n(allow signal)\n"
+        out.to_sbpl().as_deref(),
+        Ok("(deny default) ; no newline\n(allow signal)\n")
     );
 }
 
 #[test]
 fn unknown_names_are_for_the_linter() {
-    let mut profile = Profile::default();
-    profile.push(Rule::deny("file-raed*").matching(literal("/a")));
-    let codes: Vec<_> = sbpl::check(&profile.to_string(), &LintOptions::default())
+    let text = rules([Rule::deny("file-raed*").matching(Filter::literal("/a"))])
+        .to_profile()
+        .unwrap();
+    let codes: Vec<_> = sbpl::check(&text, &LintOptions::default())
         .into_iter()
         .map(|d| d.code)
         .collect();

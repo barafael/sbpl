@@ -1,51 +1,53 @@
 //! Writing profiles.
 //!
-//! The crate takes care of *how* a rule is written; which rules a profile
-//! has, and in what order, stays with the caller. Three mistakes that text
-//! makes easy are hard to make here:
+//! The crate takes care of *how* a rule is written; which rules there are,
+//! and in what order, stays with the caller. Three mistakes that text makes
+//! easy are hard to make here:
 //!
 //! * **A forgotten filter.** A rule without filters applies to everything,
 //!   so a list of paths that happens to be empty turns `allow` into "allow
-//!   all". [`RuleHead::matching_any`] writes no rule for an empty list;
+//!   all". [`RuleHead::matching_any`] makes no rule of an empty list;
 //!   applying to everything takes [`RuleHead::unfiltered`].
-//! * **A forgotten escape.** Values go in raw and are quoted here, or refused
-//!   with a [`QuoteError`].
-//! * **Broken text.** [`Profile::include`] takes existing SBPL only if it
+//! * **A forgotten escape.** Values go in raw and are quoted here.
+//! * **Broken text.** [`Rules::include`] takes existing SBPL only if it
 //!   parses.
+//!
+//! Nothing fails until the end: a value that cannot be written is reported
+//! by [`Rules::to_profile`], so no text comes out of a profile with one in
+//! it.
 //!
 //! Rules are written in the order they are added, since the last rule that
 //! matches a request decides it.
 //!
 //! ```
-//! use sbpl::build::{Filter, Profile, Rule};
+//! use sbpl::build::{Filter, Rule, Rules};
 //!
 //! let readable = ["/usr/lib", "/System"];
 //! let runnable: [&str; 0] = [];
 //!
-//! let mut profile = Profile::deny_default();
-//! profile.push(Rule::allow("sysctl-read").unfiltered());
-//! profile.extend(Rule::allow(["file-read*", "file-test-existence"]).matching_any(
-//!     readable.into_iter().map(Filter::subpath).collect::<Result<Vec<_>, _>>()?,
-//! ));
+//! let mut rules = Rules::new();
+//! rules.push(Rule::deny("default").unfiltered());
+//! rules.push(Rule::allow("sysctl-read").unfiltered());
+//! rules.extend(
+//!     Rule::allow(["file-read*", "file-test-existence"])
+//!         .matching_any(readable.map(Filter::subpath)),
+//! );
 //! // Nothing may run, so there is no rule.
-//! profile.extend(Rule::allow("process-exec").matching_any(
-//!     runnable.into_iter().map(Filter::literal).collect::<Result<Vec<_>, _>>()?,
-//! ));
+//! rules.extend(Rule::allow("process-exec").matching_any(runnable.map(Filter::literal)));
 //!
 //! assert_eq!(
-//!     profile.to_string(),
+//!     rules.to_profile()?,
 //!     r#"(version 1)
 //! (deny default)
 //! (allow sysctl-read)
 //! (allow file-read* file-test-existence (subpath "/usr/lib") (subpath "/System"))
 //! "#
 //! );
-//! # Ok::<(), sbpl::ops::QuoteError>(())
+//! # Ok::<(), sbpl::build::WriteError>(())
 //! ```
 
 use alloc::borrow::Cow;
 use alloc::collections::BTreeSet;
-use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt;
@@ -53,8 +55,39 @@ use core::fmt;
 use crate::ops::{quote, quote_regex, Effect, QuoteError};
 use crate::syntax::{parse, Diagnostic, Severity};
 
-/// The widest rule a [`Profile`] writes on one line, in characters.
+/// The widest rule that stays on one line, in characters.
 const WIDTH: usize = 100;
+
+// ---------------------------------------------------------------------------
+// errors
+
+/// Why rules cannot be written.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum WriteError {
+    /// A value that no literal can hold.
+    #[error("{value:?} cannot be written in a profile")]
+    Value { value: String, source: QuoteError },
+    /// A path that is not UTF-8, shown with replacement characters.
+    #[error("{value:?} is not UTF-8")]
+    NotUtf8 { value: String },
+    /// Text given to [`Rules::include`] that is not SBPL.
+    #[error("included text is not SBPL")]
+    Include {
+        #[from]
+        source: IncludeError,
+    },
+}
+
+/// Syntax errors in text given to [`Rules::include`].
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+#[error("{first}")]
+pub struct IncludeError {
+    /// The first error. Its span points into the included text.
+    pub first: Diagnostic,
+    /// The included text.
+    pub text: String,
+}
 
 // ---------------------------------------------------------------------------
 // names
@@ -142,6 +175,15 @@ mod sealed {
     impl Sealed for &'static str {}
     impl Sealed for super::Name {}
     impl<T: Into<super::Name>, const N: usize> Sealed for [T; N] {}
+
+    pub trait Text {}
+    impl Text for str {}
+    impl Text for alloc::string::String {}
+    #[cfg(feature = "std")]
+    impl Text for std::path::Path {}
+    #[cfg(feature = "std")]
+    impl Text for std::path::PathBuf {}
+    impl<T: Text + ?Sized> Text for &T {}
 }
 
 impl Operations for &'static str {
@@ -166,47 +208,138 @@ impl<T: Into<Name>, const N: usize> Operations for [T; N] {
 // ---------------------------------------------------------------------------
 // filters
 
+/// Text that goes into a literal: `str`, `String`, and, with the feature
+/// `std`, `Path` and `PathBuf`, or a reference to one.
+pub trait Text: sealed::Text {
+    #[doc(hidden)]
+    fn to_value(&self) -> Value;
+}
+
+/// A [`Text`] on its way into a literal.
+#[doc(hidden)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum Value {
+    Utf8(String),
+    NotUtf8(String),
+}
+
+impl Value {
+    fn quoted(&self, quote: fn(&str) -> Result<String, QuoteError>) -> Result<String, WriteError> {
+        match self {
+            Self::Utf8(text) => quote(text).map_err(|source| WriteError::Value {
+                value: text.clone(),
+                source,
+            }),
+            Self::NotUtf8(value) => Err(WriteError::NotUtf8 {
+                value: value.clone(),
+            }),
+        }
+    }
+}
+
+impl Text for str {
+    fn to_value(&self) -> Value {
+        Value::Utf8(self.to_string())
+    }
+}
+
+impl Text for String {
+    fn to_value(&self) -> Value {
+        Value::Utf8(self.clone())
+    }
+}
+
+#[cfg(feature = "std")]
+impl Text for std::path::Path {
+    fn to_value(&self) -> Value {
+        match self.to_str() {
+            Some(text) => Value::Utf8(text.to_string()),
+            None => Value::NotUtf8(self.to_string_lossy().into_owned()),
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+impl Text for std::path::PathBuf {
+    fn to_value(&self) -> Value {
+        self.as_path().to_value()
+    }
+}
+
+impl<T: Text + ?Sized> Text for &T {
+    fn to_value(&self) -> Value {
+        (**self).to_value()
+    }
+}
+
 /// An argument of a [`Filter`] or a [`Modifier`].
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct Arg(String);
+pub struct Arg(ArgKind);
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+enum ArgKind {
+    String(Value),
+    Regex(Value),
+    Param(Value),
+    Name(Name),
+    Decimal(u64),
+    Octal(u64),
+    Hex(u64),
+    Filter(Filter),
+}
 
 impl Arg {
     /// `"text"`
-    pub fn string(text: impl AsRef<str>) -> Result<Self, QuoteError> {
-        quote(text.as_ref()).map(Self)
+    pub fn string(text: impl Text) -> Self {
+        Self(ArgKind::String(text.to_value()))
     }
 
     /// `#"pattern"`
-    pub fn regex(pattern: impl AsRef<str>) -> Result<Self, QuoteError> {
-        quote_regex(pattern.as_ref()).map(Self)
+    pub fn regex(pattern: impl Text) -> Self {
+        Self(ArgKind::Regex(pattern.to_value()))
     }
 
     /// `(param "name")`: a value given when the profile is applied.
-    pub fn param(name: impl AsRef<str>) -> Result<Self, QuoteError> {
-        Ok(Self(format!("(param {})", quote(name.as_ref())?)))
+    pub fn param(name: impl Text) -> Self {
+        Self(ArgKind::Param(name.to_value()))
     }
 
     /// A bare word, like `self` in `(target self)`.
     pub fn name(name: impl Into<Name>) -> Self {
-        Self(name.into().to_string())
+        Self(ArgKind::Name(name.into()))
     }
 
     /// `80`
     #[must_use]
     pub fn number(number: u64) -> Self {
-        Self(number.to_string())
+        Self(ArgKind::Decimal(number))
     }
 
     /// `#o4000`
     #[must_use]
     pub fn octal(number: u64) -> Self {
-        Self(format!("#o{number:o}"))
+        Self(ArgKind::Octal(number))
     }
 
     /// `#x80017472`
     #[must_use]
     pub fn hex(number: u64) -> Self {
-        Self(format!("#x{number:x}"))
+        Self(ArgKind::Hex(number))
+    }
+
+    fn write(&self, out: &mut String) -> Result<(), WriteError> {
+        let text = match &self.0 {
+            ArgKind::String(value) => value.quoted(quote)?,
+            ArgKind::Regex(value) => value.quoted(quote_regex)?,
+            ArgKind::Param(name) => alloc::format!("(param {})", name.quoted(quote)?),
+            ArgKind::Name(name) => name.to_string(),
+            ArgKind::Decimal(number) => number.to_string(),
+            ArgKind::Octal(number) => alloc::format!("#o{number:o}"),
+            ArgKind::Hex(number) => alloc::format!("#x{number:x}"),
+            ArgKind::Filter(filter) => return filter.write(out),
+        };
+        out.push_str(&text);
+        Ok(())
     }
 }
 
@@ -214,42 +347,61 @@ impl From<Filter> for Arg {
     /// A filter inside another, like `(path-literal "/x")` in
     /// `(remote unix-socket (path-literal "/x"))`.
     fn from(filter: Filter) -> Self {
-        Self(filter.0)
+        Self(ArgKind::Filter(filter))
     }
 }
 
+/// ` arg` for each of `args`, and `)`.
+fn write_args(args: &[Arg], out: &mut String) -> Result<(), WriteError> {
+    for arg in args {
+        out.push(' ');
+        arg.write(out)?;
+    }
+    out.push(')');
+    Ok(())
+}
+
 /// What a rule applies to, like `(subpath "/usr/lib")`.
+///
+/// Equal to a `str` if that is how it is written, so that a test can say
+/// what it expects.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct Filter(String);
+pub struct Filter {
+    name: Name,
+    args: Vec<Arg>,
+}
 
 impl Filter {
     /// `(name arg …)`, for any filter.
     pub fn new(name: impl Into<Name>, args: impl IntoIterator<Item = Arg>) -> Self {
-        Self(call(&name.into().0, args.into_iter().map(|arg| arg.0)))
+        Self {
+            name: name.into(),
+            args: args.into_iter().collect(),
+        }
     }
 
     /// `(name "text")`, for any filter that takes one string.
-    pub fn text(name: impl Into<Name>, text: impl AsRef<str>) -> Result<Self, QuoteError> {
-        Ok(Self::new(name, [Arg::string(text)?]))
+    pub fn text(name: impl Into<Name>, text: impl Text) -> Self {
+        Self::new(name, [Arg::string(text)])
     }
 
     /// `(literal "path")`: exactly this path.
-    pub fn literal(path: impl AsRef<str>) -> Result<Self, QuoteError> {
+    pub fn literal(path: impl Text) -> Self {
         Self::text("literal", path)
     }
 
     /// `(subpath "path")`: this path and everything below it.
-    pub fn subpath(path: impl AsRef<str>) -> Result<Self, QuoteError> {
+    pub fn subpath(path: impl Text) -> Self {
         Self::text("subpath", path)
     }
 
     /// `(regex #"pattern")`: the paths this pattern matches.
-    pub fn regex(pattern: impl AsRef<str>) -> Result<Self, QuoteError> {
-        Ok(Self::new("regex", [Arg::regex(pattern)?]))
+    pub fn regex(pattern: impl Text) -> Self {
+        Self::new("regex", [Arg::regex(pattern)])
     }
 
     /// `(global-name "service")`: a Mach service.
-    pub fn global_name(service: impl AsRef<str>) -> Result<Self, QuoteError> {
+    pub fn global_name(service: impl Text) -> Self {
         Self::text("global-name", service)
     }
 
@@ -257,14 +409,14 @@ impl Filter {
     /// none.
     #[must_use]
     pub fn all(filters: impl IntoIterator<Item = Filter>) -> Option<Self> {
-        Self::combine("require-all", filters)
+        Self::combine("require-all", unique(filters))
     }
 
     /// `(require-any …)`: what one of `filters` matches. `None` if there are
     /// none.
     #[must_use]
     pub fn any(filters: impl IntoIterator<Item = Filter>) -> Option<Self> {
-        Self::combine("require-any", filters)
+        Self::combine("require-any", unique(filters))
     }
 
     /// `(require-not filter)`: what `filter` does not match.
@@ -272,47 +424,55 @@ impl Filter {
     #[allow(clippy::should_implement_trait)]
     #[must_use]
     pub fn not(filter: Filter) -> Self {
-        Self(call("require-not", [filter.0]))
+        Self::new("require-not", [filter.into()])
     }
 
     /// What this filter matches and none of `exceptions` does. Without
     /// exceptions, that is this filter.
     #[must_use]
     pub fn except(self, exceptions: impl IntoIterator<Item = Filter>) -> Self {
-        let nots = unique(exceptions).into_iter().map(Self::not);
-        let mut filters: Vec<String> = nots.map(|not| not.0).collect();
-        if filters.is_empty() {
+        let mut args: Vec<Arg> = unique(exceptions)
+            .into_iter()
+            .map(|exception| Self::not(exception).into())
+            .collect();
+        if args.is_empty() {
             return self;
         }
-        filters.insert(0, self.0);
-        Self(call("require-all", filters))
+        args.insert(0, self.into());
+        Self::new("require-all", args)
     }
 
-    fn combine(name: &str, filters: impl IntoIterator<Item = Filter>) -> Option<Self> {
-        let mut filters = unique(filters);
-        match filters.len() {
-            0 => None,
-            1 => filters.pop(),
-            _ => Some(Self(call(name, filters.into_iter().map(|f| f.0)))),
+    fn combine(name: &'static str, mut filters: Vec<Filter>) -> Option<Self> {
+        if filters.len() < 2 {
+            return filters.pop();
         }
+        Some(Self::new(name, filters.into_iter().map(Arg::from)))
+    }
+
+    /// This filter as SBPL.
+    pub fn to_sbpl(&self) -> Result<String, WriteError> {
+        let mut out = String::new();
+        self.write(&mut out)?;
+        Ok(out)
+    }
+
+    fn write(&self, out: &mut String) -> Result<(), WriteError> {
+        out.push('(');
+        out.push_str(self.name.as_str());
+        write_args(&self.args, out)
     }
 }
 
-impl fmt::Display for Filter {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+impl PartialEq<str> for Filter {
+    fn eq(&self, text: &str) -> bool {
+        self.to_sbpl().is_ok_and(|filter| filter == text)
     }
 }
 
-/// `(name part …)`
-fn call(name: &str, parts: impl IntoIterator<Item = String>) -> String {
-    let mut out = format!("({name}");
-    for part in parts {
-        out.push(' ');
-        out.push_str(&part);
+impl PartialEq<&str> for Filter {
+    fn eq(&self, text: &&str) -> bool {
+        *self == **text
     }
-    out.push(')');
-    out
 }
 
 /// `filters` with each one once, in order of first appearance.
@@ -328,26 +488,30 @@ fn unique(filters: impl IntoIterator<Item = Filter>) -> Vec<Filter> {
 // rules
 
 /// A modifier of a rule, like `(with message "…")`.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct Modifier(String);
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Modifier {
+    name: Name,
+    args: Vec<Arg>,
+}
 
 impl Modifier {
     /// `(with name arg …)`
     pub fn new(name: impl Into<Name>, args: impl IntoIterator<Item = Arg>) -> Self {
-        let name = name.into().to_string();
-        let parts = [name].into_iter().chain(args.into_iter().map(|arg| arg.0));
-        Self(call("with", parts))
+        Self {
+            name: name.into(),
+            args: args.into_iter().collect(),
+        }
     }
 
     /// `(with message "text")`: what a violation logs.
-    pub fn message(text: impl AsRef<str>) -> Result<Self, QuoteError> {
-        Ok(Self::new("message", [Arg::string(text)?]))
+    pub fn message(text: impl Text) -> Self {
+        Self::new("message", [Arg::string(text)])
     }
-}
 
-impl fmt::Display for Modifier {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+    fn write(&self, out: &mut String) -> Result<(), WriteError> {
+        out.push_str("(with ");
+        out.push_str(self.name.as_str());
+        write_args(&self.args, out)
     }
 }
 
@@ -387,20 +551,22 @@ impl RuleHead {
             operations: self.operations,
             filters,
             modifiers: Vec::new(),
+            multiline: false,
         }
     }
 }
 
 /// One rule, like `(allow file-read* (subpath "/usr/lib"))`.
 ///
-/// `{}` writes it on one line, and `{:#}` with a line for each filter and
-/// modifier.
+/// It is written on one line if that is at most 100 characters wide, and
+/// otherwise with a line for each filter and modifier.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Rule {
     effect: Effect,
     operations: Vec<Name>,
     filters: Vec<Filter>,
     modifiers: Vec<Modifier>,
+    multiline: bool,
 }
 
 impl Rule {
@@ -442,79 +608,62 @@ impl Rule {
         self.modifiers.push(modifier);
         self
     }
-}
 
-impl fmt::Display for Rule {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let gap = if f.alternate() { "\n  " } else { " " };
-        write!(f, "({}", self.effect)?;
+    /// This rule with a line for each filter and modifier, however short.
+    #[must_use]
+    pub fn multiline(mut self) -> Self {
+        self.multiline = true;
+        self
+    }
+
+    /// This rule as SBPL.
+    pub fn to_sbpl(&self) -> Result<String, WriteError> {
+        if !self.multiline {
+            let line = self.joined(" ")?;
+            if line.chars().count() <= WIDTH {
+                return Ok(line);
+            }
+        }
+        self.joined("\n  ")
+    }
+
+    fn joined(&self, gap: &str) -> Result<String, WriteError> {
+        let mut out = String::from("(");
+        out.push_str(self.effect.into());
         for operation in &self.operations {
-            write!(f, " {operation}")?;
+            out.push(' ');
+            out.push_str(operation.as_str());
         }
         for filter in &self.filters {
-            write!(f, "{gap}{filter}")?;
+            out.push_str(gap);
+            filter.write(&mut out)?;
         }
         for modifier in &self.modifiers {
-            write!(f, "{gap}{modifier}")?;
+            out.push_str(gap);
+            modifier.write(&mut out)?;
         }
-        f.write_str(")")
+        out.push(')');
+        Ok(out)
     }
 }
-
-// ---------------------------------------------------------------------------
-// profiles
 
 #[derive(Clone, Debug)]
 enum Item {
     Rule(Rule),
-    /// Text that ends in a newline.
-    Text(String),
+    Comment(String),
+    Include(String),
 }
 
-/// Existing SBPL that [`Profile::include`] refused.
-#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
-#[error("the included text is not SBPL: {}", .errors.first().map(ToString::to_string).unwrap_or_default())]
-pub struct IncludeError {
-    /// What is wrong, with spans into the refused text.
-    pub errors: Vec<Diagnostic>,
-}
-
-/// A whole profile. `to_string` gives its text.
-#[derive(Clone, Debug)]
-pub struct Profile {
+/// Rules in order, with comments between them: a profile, or a part of one.
+#[derive(Clone, Debug, Default)]
+pub struct Rules {
     items: Vec<Item>,
 }
 
-impl Default for Profile {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Profile {
-    /// `(version 1)` and nothing else. Without a default rule, requests that
-    /// no rule matches are denied.
+impl Rules {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            items: alloc::vec![Item::Text("(version 1)\n".to_string())],
-        }
-    }
-
-    /// Denies what no later rule allows.
-    #[must_use]
-    pub fn deny_default() -> Self {
-        let mut profile = Self::new();
-        profile.push(Rule::deny("default").unfiltered());
-        profile
-    }
-
-    /// Allows what no later rule denies.
-    #[must_use]
-    pub fn allow_default() -> Self {
-        let mut profile = Self::new();
-        profile.push(Rule::allow("default").unfiltered());
-        profile
+        Self::default()
     }
 
     /// Adds a rule, which overrides the ones before it. To add the result of
@@ -523,60 +672,77 @@ impl Profile {
         self.items.push(Item::Rule(rule));
     }
 
+    /// Adds all of `other`, which overrides what is here.
+    pub fn append(&mut self, other: Rules) {
+        self.items.extend(other.items);
+    }
+
     /// Adds a blank line and a `;` comment.
     pub fn comment(&mut self, text: &str) {
-        let mut out = String::from("\n");
-        for line in text.lines() {
-            let line: String = line
-                .chars()
-                .map(|c| if c.is_control() { ' ' } else { c })
-                .collect();
-            out.push_str(format!("; {line}").trim_end());
-            out.push('\n');
-        }
-        self.items.push(Item::Text(out));
+        self.items.push(Item::Comment(text.to_string()));
     }
 
     /// Adds SBPL that already exists, such as a baseline, as it is.
-    pub fn include(&mut self, source: &str) -> Result<(), IncludeError> {
-        let errors: Vec<Diagnostic> = parse(source)
-            .diagnostics
-            .into_iter()
-            .filter(|diagnostic| diagnostic.severity == Severity::Error)
-            .collect();
-        if !errors.is_empty() {
-            return Err(IncludeError { errors });
-        }
-        let mut text = source.to_string();
-        if !text.is_empty() && !text.ends_with('\n') {
-            text.push('\n');
-        }
-        self.items.push(Item::Text(text));
-        Ok(())
+    pub fn include(&mut self, text: &str) {
+        self.items.push(Item::Include(text.to_string()));
     }
-}
 
-impl Extend<Rule> for Profile {
-    fn extend<T: IntoIterator<Item = Rule>>(&mut self, rules: T) {
-        self.items.extend(rules.into_iter().map(Item::Rule));
+    /// These rules as a whole profile: `(version 1)` and
+    /// [`to_sbpl`](Self::to_sbpl).
+    pub fn to_profile(&self) -> Result<String, WriteError> {
+        Ok(String::from("(version 1)\n") + &self.to_sbpl()?)
     }
-}
 
-impl fmt::Display for Profile {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    /// These rules as SBPL, without a `(version 1)`.
+    pub fn to_sbpl(&self) -> Result<String, WriteError> {
+        let mut out = String::new();
         for item in &self.items {
             match item {
-                Item::Text(text) => f.write_str(text)?,
                 Item::Rule(rule) => {
-                    let line = rule.to_string();
-                    if line.chars().count() <= WIDTH {
-                        writeln!(f, "{line}")?;
-                    } else {
-                        writeln!(f, "{rule:#}")?;
+                    out.push_str(&rule.to_sbpl()?);
+                    out.push('\n');
+                }
+                Item::Comment(text) => write_comment(text, &mut out),
+                Item::Include(text) => {
+                    check_include(text)?;
+                    out.push_str(text);
+                    if !text.is_empty() && !text.ends_with('\n') {
+                        out.push('\n');
                     }
                 }
             }
         }
-        Ok(())
+        Ok(out)
+    }
+}
+
+fn write_comment(text: &str, out: &mut String) {
+    out.push('\n');
+    for line in text.lines() {
+        let start = out.len();
+        out.push_str("; ");
+        out.extend(line.chars().map(|c| if c.is_control() { ' ' } else { c }));
+        out.truncate(start + out[start..].trim_end().len());
+        out.push('\n');
+    }
+}
+
+fn check_include(text: &str) -> Result<(), IncludeError> {
+    let first = parse(text)
+        .diagnostics
+        .into_iter()
+        .find(|diagnostic| diagnostic.severity == Severity::Error);
+    match first {
+        None => Ok(()),
+        Some(first) => Err(IncludeError {
+            first,
+            text: text.to_string(),
+        }),
+    }
+}
+
+impl Extend<Rule> for Rules {
+    fn extend<T: IntoIterator<Item = Rule>>(&mut self, rules: T) {
+        self.items.extend(rules.into_iter().map(Item::Rule));
     }
 }

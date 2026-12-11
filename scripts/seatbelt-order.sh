@@ -19,13 +19,14 @@ newline=$dir/new${nl}line
 printf x >"$newline"
 
 failed=0
+base='(version 1)(allow default)'
 
 # Sets `seen` to allowed, denied, rejected (the profile does not load) or
 # odd: …, for a command under a profile.
 observe() { # profile command…
     local profile=$1 err status
     shift
-    err=$(sandbox-exec -p "(version 1)(allow default)$profile" "$@" 2>&1 >/dev/null </dev/null)
+    err=$(sandbox-exec -p "$base$profile" "$@" 2>&1 >/dev/null </dev/null)
     status=$?
     case "$status $err" in
     "0 "*) seen=allowed ;;
@@ -38,6 +39,7 @@ observe() { # profile command…
 row() { # what profile expected
     local shown=${2//$dir/…}
     shown=${shown//$nl/ }
+    shown=${shown//|/\\|}
     local same=yes
     [ "$seen" = "$3" ] || same=NO
     printf '| %s | `%s` | %s | %s | %s |\n' "$1" "$shown" "$3" "$seen" "$same"
@@ -108,6 +110,119 @@ for length in 1022 1023 1024 1025 1026; do
     path=/$(printf "%$((length - 1))s" "" | tr ' ' a)
     observe "(deny file-read-data (literal \"$path\"))" /usr/bin/true
     row "$length bytes" "(deny file-read-data (literal \"/aaa…\"))" "$expected"
+done
+
+# The model: each operation has its own rules, and a request they do not decide
+# goes to the next wider one (file-read-data, file-read*, file*, default).
+# Within one operation the filtered rules come first, then the others; in each
+# group the last match wins.
+write() { # what profile expected
+    ask "$@" /bin/sh -c "$(append)"
+}
+read_() { ask "$@" /bin/cat "$f"; }
+other="(literal \"$dir/abx\")"
+
+table "Model: three levels, all filtered" "what the model says"
+read_ "file* deny, file-read* allow" "(deny file* $lit)(allow file-read* $lit)" allowed
+read_ "file-read* allow, file* deny" "(allow file-read* $lit)(deny file* $lit)" allowed
+read_ "file-read* deny, file* allow" "(deny file-read* $lit)(allow file* $lit)" denied
+read_ "file-read-data deny, file* allow" "(deny file-read-data $lit)(allow file* $lit)" denied
+read_ "file-read-data allow, file* deny" "(allow file-read-data $lit)(deny file* $lit)" allowed
+read_ "all three: data deny, read* allow, file* deny" "(deny file-read-data $lit)(allow file-read* $lit)(deny file* $lit)" denied
+read_ "all three: data allow, read* deny, file* allow" "(allow file-read-data $lit)(deny file-read* $lit)(allow file* $lit)" allowed
+
+table "Model: what does not match is left to the wider operation" "what the model says"
+read_ "data allows another file, read* denies" "(allow file-read-data $other)(deny file-read* $lit)" denied
+read_ "the same, other order" "(deny file-read* $lit)(allow file-read-data $other)" denied
+read_ "data denies another file, read* denies" "(deny file-read-data $other)(deny file-read* $lit)" denied
+write "data allows another file, write* denied without filter" "(deny file-write*)(allow file-write-data $other)" denied
+write "the same, other order" "(allow file-write-data $other)(deny file-write*)" denied
+
+table "Model: filters on one of two operations" "what the model says"
+write "write* deny filtered, data allow" "(deny file-write* $lit)(allow file-write-data)" allowed
+write "data allow, write* deny filtered" "(allow file-write-data)(deny file-write* $lit)" allowed
+write "write* allow filtered, data deny" "(allow file-write* $lit)(deny file-write-data)" denied
+write "data deny, write* allow filtered" "(deny file-write-data)(allow file-write* $lit)" denied
+write "data allow filtered, write* deny" "(allow file-write-data $lit)(deny file-write*)" allowed
+write "file* deny filtered, write* allow" "(deny file* $lit)(allow file-write*)" allowed
+write "write* allow, file* deny filtered" "(allow file-write*)(deny file* $lit)" allowed
+
+table "Model: no filters" "what the model says"
+write "data deny, data allow" "(deny file-write-data)(allow file-write-data)" allowed
+write "data allow, data deny" "(allow file-write-data)(deny file-write-data)" denied
+write "data deny, write* allow" "(deny file-write-data)(allow file-write*)" denied
+write "write* allow, data deny" "(allow file-write*)(deny file-write-data)" denied
+write "data allow, write* deny" "(allow file-write-data)(deny file-write*)" allowed
+write "write* deny, data allow" "(deny file-write*)(allow file-write-data)" allowed
+write "write* deny, file* allow" "(deny file-write*)(allow file*)" denied
+write "write* deny, allow default" "(deny file-write*)(allow default)" denied
+base='(version 1)'
+write "default allow, deny" "(allow default)(deny default)" denied
+write "default deny, allow" "(deny default)(allow default)" allowed
+base='(version 1)(deny default)(allow process*)(allow file-read*)(allow file-map-executable)(allow mach*)(allow sysctl*)(allow signal)'
+write "deny default, allow data filtered" "(allow file-write-data $lit)" allowed
+write "the same, deny default again at the end" "(allow file-write-data $lit)(deny default)" allowed
+write "deny default alone" "" denied
+base='(version 1)(allow default)'
+
+table "Model: several operations, several filters" "what the model says"
+read_ "data and write-data deny, read* allow" "(deny file-read-data file-write-data $lit)(allow file-read* $lit)" denied
+read_ "read* and data deny, data allow" "(deny file-read* file-read-data $lit)(allow file-read-data $lit)" allowed
+read_ "data allow, read* and data deny" "(allow file-read-data $lit)(deny file-read* file-read-data $lit)" denied
+read_ "deny of two files, allow of one" "(deny file-read-data $lit $other)(allow file-read-data $lit)" allowed
+read_ "require-not deny, literal allow" "(deny file-read-data (require-all (subpath \"$dir\") (require-not $other)))(allow file-read-data $lit)" allowed
+read_ "literal allow, subpath deny" "(allow file-read-data $lit)(deny file-read-data (subpath \"$dir\"))" denied
+
+table "Quotes in patterns" "guess"
+q="$dir/q\"r"
+quoted() { ask "$1" "(deny file-read-data (regex $2))" "$3" /bin/cat "$q"; }
+quoted 'plain string, \"' '"/q\"r$"' denied
+quoted 'plain string matches nothing else' '"/Q\"r$"' allowed
+quoted 'a dot' '#"/q.r$"' denied
+quoted 'hex' '#"/q\x22r$"' denied
+quoted 'a class' '#"/q[^a-z]r$"' denied
+ask 'plain string, \\. is an escaped dot' '(deny file-read-data (regex "/a\\.x$"))' denied /bin/cat "$dir/a.x"
+ask 'plain string, \\. is not any character' '(deny file-read-data (regex "/a\\.x$"))' allowed /bin/cat "$dir/abx"
+ask 'plain string, \\\\ is a backslash' '(deny file-read-data (regex "/back\\\\slash$"))' denied /bin/cat "$dir/back\\slash"
+# Not as a regex, so that only the reader can object.
+read_ '#"a\"b" can be read' "(define z #\"a\\\"b\")(deny file-read-data $lit)" denied
+read_ '\" ends a #"…" string' "(define z #\"a\\\")(deny file-read-data $lit)" rejected
+
+table "Escaped characters in patterns" "what sbpl assumes"
+for c in '.' '*' '+' '?' '^' '$' '(' ')' '[' ']' '{' '}' '|' '\'; do
+    name="$dir/m${c}n"
+    printf x >"$name"
+    ask "\\$c matches it" "(deny file-read-data (regex #\"/m\\${c}n\$\"))" denied /bin/cat "$name"
+done
+printf x >"$dir/mn"
+printf x >"$dir/mmn"
+for c in '.' '*' '+' '?' '{' '|'; do
+    ask "\\$c matches nothing else" "(deny file-read-data (regex #\"/m\\${c}n\$\"))" allowed /bin/cat "$dir/mn"
+done
+
+table "Escapes in plain strings" "what sbpl assumes"
+tab=$'\t'
+printf x >"$dir/t${tab}b"
+printf x >"$dir/hexA"
+ask '\n' "(deny file-read-data (literal \"$dir/new\\nline\"))" denied /bin/cat "$newline"
+ask '\t' "(deny file-read-data (literal \"$dir/t\\tb\"))" denied /bin/cat "$dir/t${tab}b"
+ask '\x41' "(deny file-read-data (literal \"$dir/hex\\x41\"))" denied /bin/cat "$dir/hexA"
+ask '\x41;' "(deny file-read-data (literal \"$dir/hex\\x41;\"))" denied /bin/cat "$dir/hexA"
+
+table "What the limit counts" "what sbpl assumes"
+as() { printf "%${1}s" "" | tr ' ' a; }
+slashes=$(printf '%20s' "" | sed 's/ /\\\\/g') # 20 escaped backslashes, 40 bytes
+for length in 982 983 984 1002 1003 1004; do # 1023 as written; 1023 as read
+    expected=allowed
+    [ "$length" -le 982 ] || expected=rejected
+    observe "(deny file-read-data (literal \"/$(as "$length")$slashes\"))" /usr/bin/true
+    row "$((length + 41)) bytes as written, $((length + 21)) as read" "(literal \"/aaa…\\\\\\\\…\")" "$expected"
+done
+for length in 1022 1023 1024; do
+    expected=allowed
+    [ "$length" -le 1022 ] || expected=rejected
+    observe "(deny file-read-data (regex #\"/$(as "$length")\"))" /usr/bin/true
+    row "a pattern of $((length + 1)) bytes" "(regex #\"/aaa…\")" "$expected"
 done
 
 exit $failed

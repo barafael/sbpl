@@ -340,7 +340,7 @@ scenario("diff compares the editor with the after profile", async (page) => {
   assert(direction === "decreased", direction);
 });
 
-scenario("quote tab escapes and refuses control characters", async (page) => {
+scenario("quote tab escapes, and refuses long text", async (page) => {
   await clickTab(page, "quote");
   const quote = (text) => page.eval(`
     const q = document.getElementById("quote-input");
@@ -349,8 +349,8 @@ scenario("quote tab escapes and refuses control characters", async (page) => {
     return document.getElementById("quote-out").textContent;`);
   let out = await quote('a"b');
   assert(out.includes('"a\\"b'), out);
-  out = await quote("a\u0085");
-  assert(out.includes("refused") && out.includes("U+0085"), out);
+  out = await quote("a".repeat(1024));
+  assert(out.includes("refused") && out.includes("1024 bytes"), out);
 });
 
 scenario("registry search jumps to the probe", async (page) => {

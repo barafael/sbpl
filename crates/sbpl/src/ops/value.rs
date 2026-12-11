@@ -199,36 +199,43 @@ pub(crate) fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
 /// Decode the body of a plain SBPL string.
 ///
 /// Recognised escapes are `\\`, `\"`, `\n`, `\t`, `\r`, `\0` and `\xNN`
-/// (exactly two hex digits). A `\x` without two hex
+/// (exactly two hex digits): a byte, so `\xc3\xa9` is `é`, as on macOS 15
+/// and 26. Bytes that are not UTF-8 become U+FFFD. A `\x` without two hex
 /// digits decodes as a literal `x`. Unknown escapes keep the escaped
 /// character; SBPL inherits Scheme's permissive behaviour here.
 pub fn decode_plain_body(body: &str) -> String {
-    let mut out = String::with_capacity(body.len());
+    let mut out: Vec<u8> = Vec::with_capacity(body.len());
     let mut chars = body.chars();
+    let push = |out: &mut Vec<u8>, ch: char| {
+        out.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
+    };
     while let Some(ch) = chars.next() {
         if ch != '\\' {
-            out.push(ch);
+            push(&mut out, ch);
             continue;
         }
         match chars.next() {
-            None => out.push('\\'),
-            Some('n') => out.push('\n'),
-            Some('t') => out.push('\t'),
-            Some('r') => out.push('\r'),
-            Some('0') => out.push('\0'),
+            None => push(&mut out, '\\'),
+            Some('n') => push(&mut out, '\n'),
+            Some('t') => push(&mut out, '\t'),
+            Some('r') => push(&mut out, '\r'),
+            Some('0') => push(&mut out, '\0'),
             Some('x') => match hex_escape(chars.as_str()) {
-                Some(ch) => {
-                    out.push(ch);
+                Some(byte) => {
+                    out.push(byte);
                     chars = chars.as_str()[2..].chars();
                 }
                 // Fewer than two hex digits: keep `x` and let the
                 // following characters decode as plain text.
-                None => out.push('x'),
+                None => push(&mut out, 'x'),
             },
-            Some(other) => out.push(other),
+            Some(other) => push(&mut out, other),
         }
     }
-    out
+    match String::from_utf8(out) {
+        Ok(text) => text,
+        Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
+    }
 }
 
 /// Whether the body of a plain string holds an escape that
@@ -250,12 +257,12 @@ pub(crate) fn loses_a_backslash(body: &str) -> bool {
 
 /// The character that the `NN` of a `\xNN` escape stands for, if `rest` starts
 /// with two hex digits.
-fn hex_escape(rest: &str) -> Option<char> {
+fn hex_escape(rest: &str) -> Option<u8> {
     let digits = rest.get(..2)?;
     if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    char::from_u32(u32::from_str_radix(digits, 16).ok()?)
+    u8::from_str_radix(digits, 16).ok()
 }
 
 /// The longest text a literal may hold, in bytes. Escapes do not count: it
@@ -269,10 +276,9 @@ pub const MAX_LITERAL_LEN: usize = 1023;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum QuoteError {
-    /// A NUL ends the profile, which is a C string, and `\xNN` writes a byte,
-    /// not a C1 control character.
-    #[error("control character U+{:04X} at byte {offset}", u32::from(*character))]
-    ControlCharacter { offset: usize, character: char },
+    /// A NUL ends the profile, which is a C string.
+    #[error("NUL at byte {offset}")]
+    Nul { offset: usize },
     /// The text is longer than [`MAX_LITERAL_LEN`].
     #[error("literal of {len} bytes is over the limit of {MAX_LITERAL_LEN}")]
     TooLong { len: usize },
@@ -283,15 +289,16 @@ pub enum QuoteError {
 
 fn refuse_unknown(text: &str) -> Result<(), QuoteError> {
     match text.char_indices().find(|(_, c)| is_unknown_control(*c)) {
-        Some((offset, character)) => Err(QuoteError::ControlCharacter { offset, character }),
+        Some((offset, _)) => Err(QuoteError::Nul { offset }),
         None => Ok(()),
     }
 }
 
-/// Whether `c` is a control character that a plain string cannot hold: NUL,
-/// or one of C1. The others are written as `\n`, `\r`, `\t` or `\xNN`.
+/// Whether `c` is a character that a plain string cannot hold: NUL. Other
+/// control characters are written as `\n`, `\r`, `\t` or `\xNN` (C0, DEL),
+/// or as they are (C1).
 pub(crate) fn is_unknown_control(c: char) -> bool {
-    c == '\0' || (c.is_control() && !c.is_ascii())
+    c == '\0'
 }
 
 fn refuse_long(text: &str) -> Result<(), QuoteError> {
@@ -303,10 +310,10 @@ fn refuse_long(text: &str) -> Result<(), QuoteError> {
 
 /// `text` as a string literal: `"…"`, with `\` and `"` escaped.
 ///
-/// Control characters become `\n`, `\r`, `\t` or `\xNN`, which Seatbelt
-/// reads back: measured on macOS 15 and 26 for `\n`, `\t`, `\r` and `\x1b`.
-/// Text with a NUL or a C1 control character is refused, and so is text over
-/// [`MAX_LITERAL_LEN`].
+/// Control characters become `\n`, `\r`, `\t` or `\xNN`, and C1 ones stay
+/// as they are, which Seatbelt reads back: measured on macOS 15 and 26 for
+/// `\n`, `\t`, `\r`, `\x01`, `\x1b`, `\x7f`, U+0085 and U+0098. Text with a
+/// NUL is refused, and so is text over [`MAX_LITERAL_LEN`].
 ///
 /// To refuse control characters too, check for them before quoting.
 pub fn quote(text: &str) -> Result<String, QuoteError> {
@@ -368,8 +375,8 @@ pub fn escape_regex(text: &str) -> String {
 }
 
 /// A string literal for showing any text, control characters included. Reads
-/// back through [`decode_plain_body`], but what `libsandbox` makes of the
-/// control characters is unknown: use [`quote`] to write a profile.
+/// back through [`decode_plain_body`]. To write a profile, use [`quote`],
+/// which also refuses NUL and long text.
 pub(crate) fn display_string(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');

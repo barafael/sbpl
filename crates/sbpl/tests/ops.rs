@@ -128,22 +128,23 @@ fn quoting_roundtrips() {
 }
 
 #[test]
-fn quoting_refuses_nul_and_c1() {
-    for control in std::iter::once('\0').chain('\u{80}'..='\u{9f}') {
-        let expected = Err(QuoteError::ControlCharacter {
-            offset: 2,
-            character: control,
-        });
-        let text = format!("é{control}");
-        assert_eq!(quote(&text), expected);
-        assert_eq!(quote_regex(&text), expected);
-    }
+fn quoting_refuses_nul() {
+    let expected = Err(QuoteError::Nul { offset: 2 });
+    assert_eq!(quote("é\0"), expected);
+    assert_eq!(quote_regex("é\0"), expected);
 }
 
 #[test]
 fn quoting_escapes_other_control_characters() {
     assert_eq!(quote("a\rb\u{1b}c\u{7f}"), Ok(r#""a\rb\x1bc\x7f""#.into()));
     assert_eq!(quote_regex("^a\r$"), Ok(r#""^a\r$""#.into()));
+    assert_eq!(quote("a\u{85}"), Ok("\"a\u{85}\"".into()));
+}
+
+#[test]
+fn a_hex_escape_is_a_byte() {
+    assert_eq!(decode_plain_body(r"\xc3\xa9\x41;"), "éA;");
+    assert_eq!(decode_plain_body(r"\xff"), "\u{fffd}");
 }
 
 #[test]

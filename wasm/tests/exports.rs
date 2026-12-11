@@ -265,10 +265,10 @@ fn probe_is_undetermined_on_parameters() {
 
 #[test]
 fn quote_view_shows_literals_or_why_not() {
-    let json = serde_json::to_value(view::quote_view("a\u{85}")).unwrap();
+    let json = serde_json::to_value(view::quote_view("a\0")).unwrap();
     for literal in ["string", "regex", "verbatim"] {
         assert_eq!(json[literal]["text"], Value::Null);
-        assert_eq!(json[literal]["error"], "control character U+0085 at byte 1");
+        assert_eq!(json[literal]["error"], "NUL at byte 1");
     }
 
     let json = serde_json::to_value(view::quote_view(r#"say "hi" \."#)).unwrap();

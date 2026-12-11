@@ -109,11 +109,11 @@ proptest! {
     /// unchanged.
     #[test]
     fn quoted_text_survives_the_whole_stack(text in arb::text()) {
-        let control = text.char_indices().find(|(_, c)| *c == '\0' || (c.is_control() && !c.is_ascii()));
-        let quoted = match (quote(&text), control) {
+        let nul = text.find('\0');
+        let quoted = match (quote(&text), nul) {
             (Ok(quoted), None) => quoted,
-            (Err(QuoteError::ControlCharacter { offset, character }), Some(first)) => {
-                prop_assert_eq!((offset, character), first);
+            (Err(QuoteError::Nul { offset }), Some(first)) => {
+                prop_assert_eq!(offset, first);
                 return Ok(());
             }
             (got, want) => return Err(TestCaseError::fail(format!("{got:?} vs {want:?}"))),
@@ -137,7 +137,7 @@ proptest! {
     #[test]
     fn quoted_regex_is_one_token_with_the_same_pattern(text in arb::text()) {
         let pattern: String =
-            text.chars().filter(|c| *c != '\0' && (!c.is_control() || c.is_ascii())).collect();
+            text.chars().filter(|c| *c != '\0').collect();
         let Ok(quoted) = quote_regex(&pattern) else {
             prop_assert!(pattern.ends_with('\\'));
             return Ok(());
@@ -185,7 +185,7 @@ proptest! {
         ),
     ) {
         let clean = |text: &str| -> String {
-            text.chars().filter(|c| *c != '\0' && (!c.is_control() || c.is_ascii())).collect()
+            text.chars().filter(|c| *c != '\0').collect()
         };
         let mut profile = build::Rules::new();
         profile.push(build::Rule::deny("default").unfiltered());

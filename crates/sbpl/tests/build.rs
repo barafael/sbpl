@@ -147,10 +147,7 @@ fn a_bad_value_anywhere_is_reported_when_writing() {
     ] {
         let expected = WriteError::Value {
             value: "/a\0".to_string(),
-            source: QuoteError::ControlCharacter {
-                offset: 2,
-                character: '\0',
-            },
+            source: QuoteError::Nul { offset: 2 },
         };
         assert_eq!(rule.to_sbpl(), Err(expected.clone()));
         assert_eq!(rule.clone().multiline().to_sbpl(), Err(expected.clone()));

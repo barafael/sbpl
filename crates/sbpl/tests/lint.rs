@@ -277,7 +277,7 @@ fn each_lint_fires_exactly_where_it_should() {
             &[C::ControlCharacter],
         ),
         (
-            "(allow file-read* (literal (string-append \"/a\\x85b\" \"/c\")))",
+            "(allow file-read* (literal (string-append \"/a\\0b\" \"/c\")))",
             &[C::ControlCharacter],
         ),
     ];

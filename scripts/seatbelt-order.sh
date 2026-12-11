@@ -225,4 +225,67 @@ for length in 1022 1023 1024; do
     row "a pattern of $((length + 1)) bytes" "(regex #\"/aaa…\")" "$expected"
 done
 
+table "Control characters" "guess"
+printf x >"$dir/plain"
+re_nl() { ask "$1" "(deny file-read-data (regex $2))" "$3" /bin/cat "$newline"; }
+re_nl 'pattern, plain string, \n' '"/new\nline$"' denied
+re_nl 'pattern, \n' '#"/new\nline$"' denied
+re_nl 'pattern, a bare newline' "#\"/new${nl}line\$\"" denied
+re_nl 'a dot matches a newline' '#"/new.line$"' denied
+cr=$'\r'
+printf x >"$dir/c${cr}r"
+ask '\r' "(deny file-read-data (literal \"$dir/c\\rr\"))" denied /bin/cat "$dir/c${cr}r"
+esc=$'\033'
+printf x >"$dir/e${esc}e"
+ask '\x1b' "(deny file-read-data (literal \"$dir/e\\x1be\"))" denied /bin/cat "$dir/e${esc}e"
+
+# Two volumes: one that ignores case, like most, and one that does not.
+case_table() { # where directory
+    local d=$2
+    table "Case: $1" "if case is ignored"
+    mkdir -p "$d/dir"
+    printf x >"$d/dir/name"
+    printf x >"$d/dir/é"
+    printf x >"$d/dir/straße"
+    c() { # what rule path
+        ask "$1" "(deny file-read-data $2)" denied /bin/cat "$3"
+    }
+    c "literal, rule in capitals" "(literal \"$d/dir/NAME\")" "$d/dir/name"
+    c "subpath, rule in capitals" "(subpath \"$d/DIR\")" "$d/dir/name"
+    c "regex, rule in capitals" "(regex #\"/DIR/NAME\$\")" "$d/dir/name"
+    c "regex, a class" "(regex #\"/dir/[N]ame\$\")" "$d/dir/name"
+    c "regex, a range" "(regex #\"/dir/[M-O]ame\$\")" "$d/dir/name"
+    c "prefix, rule in capitals" "(prefix \"$d/DIR/NA\")" "$d/dir/name"
+    c "literal, accent in capitals" "(literal \"$d/dir/É\")" "$d/dir/é"
+    c "regex, accent in capitals" "(regex #\"/dir/É\$\")" "$d/dir/é"
+    c "literal, decomposed accent" "(literal \"$d/dir/"$'e\xcc\x81'"\")" "$d/dir/é"
+    c "literal, ss for a sharp s" "(literal \"$d/dir/strasse\")" "$d/dir/straße"
+    # The path asked for, not the rule, in capitals.
+    if [ -e "$d/dir/NAME" ]; then
+        c "literal, request in capitals" "(literal \"$d/dir/name\")" "$d/dir/NAME"
+        c "regex, request in capitals" "(regex #\"/dir/name\$\")" "$d/dir/NAME"
+    else
+        printf x >"$d/dir/NAME"
+        c "literal, another file in capitals" "(literal \"$d/dir/name\")" "$d/dir/NAME"
+        c "subpath, another directory in capitals" "(subpath \"$d/dir\")" "$(mkdir "$d/DIR" && printf x >"$d/DIR/f" && echo "$d/DIR/f")"
+        c "regex, another file in capitals" "(regex #\"/dir/name\$\")" "$d/dir/NAME"
+        ask "an allow reaches another file in capitals" \
+            "(deny file-read-data (subpath \"$d\"))(allow file-read-data (literal \"$d/dir/name\"))" allowed /bin/cat "$d/dir/NAME"
+    fi
+}
+case_table "the usual volume" "$dir/usual"
+if hdiutil create -quiet -size 20m -fs "Case-sensitive APFS" -volname sbplcase "$dir/case.dmg" &&
+    hdiutil attach -quiet -nobrowse -mountpoint "$dir/mnt" "$dir/case.dmg"; then
+    case_table "a volume where case counts" "$dir/mnt"
+    hdiutil detach -quiet "$dir/mnt" -force || true
+else
+    echo "No case-sensitive volume could be made."
+fi
+
+table "Case: names that are not paths" "if case counts"
+sysctl_() { ask "$1" "$2" "$3" /usr/sbin/sysctl -n kern.ostype; }
+sysctl_ "sysctl-name" '(deny sysctl-read (sysctl-name "kern.ostype"))' denied
+sysctl_ "sysctl-name in capitals" '(deny sysctl-read (sysctl-name "KERN.OSTYPE"))' allowed
+sysctl_ "sysctl-name-prefix in capitals" '(deny sysctl-read (sysctl-name-prefix "KERN.OST"))' allowed
+
 exit $failed

@@ -11,13 +11,16 @@ readme = "README.md"
 keywords = ["sandbox", "sbpl", "macos", "parser", "security"]
 
 [features]
-default = ["std"]
+default = ["std", "regex"]
 std = ["strum/std", "thiserror/std"]
 serde = ["dep:serde"]
+# Lets `decide` evaluate regex filters.
+regex = ["std", "dep:regex-lite"]
 
 [dependencies]
 strum = { workspace = true }
 thiserror = { workspace = true }
+regex-lite = { version = "0.1", optional = true }
 serde = { version = "1", optional = true, default-features = false, features = ["derive", "alloc"] }
 
 [dev-dependencies]

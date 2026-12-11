@@ -1,8 +1,9 @@
 //! What real Seatbelts answered. These are the rows of
 //! `scripts/seatbelt-order.sh` about rule order, as macOS 15.8 and 26.7 saw
-//! them; the two agreed.
+//! them; the two agreed. The rows about case were run on
+//! `/dir/file` with the rule in capitals.
 
-use sbpl_wasm::probe::{probe, Verdict};
+use sbpl::decide::Verdict;
 
 /// Rules, an operation on `/dir/file`, and whether it was allowed.
 const SEEN: &[(&str, &str, bool)] = &[
@@ -262,12 +263,34 @@ const SEEN: &[(&str, &str, bool)] = &[
         "file-read-data",
         false,
     ),
+    // Case, on the usual volume and on one where case counts
+    (
+        r#"(allow default)(deny file-read-data (literal "/DIR/FILE"))"#,
+        "file-read-data",
+        false,
+    ),
+    (
+        r#"(allow default)(deny file-read-data (subpath "/DIR"))"#,
+        "file-read-data",
+        false,
+    ),
+    (
+        r##"(allow default)(deny file-read-data (regex #"/DIR/FILE$"))"##,
+        "file-read-data",
+        false,
+    ),
+    (
+        r#"(allow default)(deny file-read-data (prefix "/DIR/FI"))"#,
+        "file-read-data",
+        false,
+    ),
 ];
 
 #[test]
-fn the_probe_agrees_with_real_seatbelts() {
+fn decide_agrees_with_real_seatbelts() {
     for &(rules, operation, allowed) in SEEN {
-        let verdict = probe(rules, operation, "/dir/file").verdict;
+        let analysis = sbpl::ops::analyze(&sbpl::parse(rules));
+        let verdict = analysis.decide(operation, "/dir/file").verdict;
         let expected = if allowed {
             Verdict::Allow
         } else {

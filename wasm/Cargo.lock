@@ -194,6 +194,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 name = "sbpl"
 version = "0.2.0"
 dependencies = [
+ "regex-lite",
  "serde",
  "strum",
  "thiserror",
@@ -215,7 +216,6 @@ version = "0.1.0"
 dependencies = [
  "console_error_panic_hook",
  "proptest",
- "regex-lite",
  "sbpl",
  "sbpl-check",
  "serde",

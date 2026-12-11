@@ -40,6 +40,8 @@ let temp = ops::quote_regex(&format!("^{}/[^/]*$", ops::escape_regex("/tmp/a.b")
 | `lint` | stable diagnostic codes for operations and common mistakes |
 | `format` | `preserve` and `canonical` styles |
 | `diff` | structural rule diff, with rules whose order changed |
+| `decide` | whether a profile allows a request, and which rule decides it |
+| `build` | rules and profiles written from Rust values |
 
 ## Guarantees
 
@@ -58,6 +60,7 @@ let temp = ops::quote_regex(&format!("^{}/[^/]*$", ops::escape_regex("/tmp/a.b")
 | feature | default | effect |
 | --- | --- | --- |
 | `std` | yes | `std::error::Error` for error types via `thiserror`/`strum`; the core types are `core`/`alloc` only |
+| `regex` | yes | `decide` evaluates regex filters (needs `std`); without it they are unknown |
 | `serde` | no | derives `serde::Serialize` for spans, tokens, diagnostics; enums serialize as their `as_str()` strings |
 
 ```sh

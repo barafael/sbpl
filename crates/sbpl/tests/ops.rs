@@ -119,6 +119,7 @@ fn quoting_roundtrips() {
         ("/a b;é", r#""/a b;é""#),
         ("\"", r#""\"""#),
         ("\\", r#""\\""#),
+        ("/a\n\tb", r#""/a\n\tb""#),
         (r#"with "quotes""#, r#""with \"quotes\"""#),
     ] {
         assert_eq!(quote(text).as_deref(), Ok(quoted));
@@ -134,7 +135,9 @@ fn quoting_refuses_control_characters() {
             character: control,
         });
         let text = format!("é{control}");
-        assert_eq!(quote(&text), expected);
+        if !matches!(control, '\n' | '\t') {
+            assert_eq!(quote(&text), expected);
+        }
         assert_eq!(quote_regex(&text), expected);
     }
 }

@@ -100,7 +100,7 @@ fn a_filter_equals_the_text_it_is_written_as_and_no_other() {
         [r#"(literal "/a")"#, r#"(literal "/b")"#]
     );
     // It cannot be written.
-    assert_ne!(Filter::literal("\n"), *"(literal \"\n\")");
+    assert_ne!(Filter::literal("\r"), *"(literal \"\r\")");
 }
 
 #[test]
@@ -134,22 +134,22 @@ fn combined_filters() {
 
 #[test]
 fn a_bad_value_anywhere_is_reported_when_writing() {
-    let bad = || Filter::literal("/a\n");
-    let message = Modifier::message("/a\n");
+    let bad = || Filter::literal("/a\r");
+    let message = Modifier::message("/a\r");
     for rule in [
         Rule::deny("signal").matching(bad()),
         Rule::deny("signal").matching(Filter::not(bad())),
         Rule::deny("signal").matching(Filter::subpath("/").except([bad()])),
         Rule::deny("signal").matching(Filter::new("remote", [bad().into()])),
-        Rule::deny("signal").matching(Filter::new("subpath", [Arg::param("/a\n")])),
-        Rule::deny("signal").matching(Filter::regex("/a\n")),
+        Rule::deny("signal").matching(Filter::new("subpath", [Arg::param("/a\r")])),
+        Rule::deny("signal").matching(Filter::regex("/a\r")),
         Rule::deny("signal").unfiltered().with(message),
     ] {
         let expected = WriteError::Value {
-            value: "/a\n".to_string(),
+            value: "/a\r".to_string(),
             source: QuoteError::ControlCharacter {
                 offset: 2,
-                character: '\n',
+                character: '\r',
             },
         };
         assert_eq!(rule.to_sbpl(), Err(expected.clone()));

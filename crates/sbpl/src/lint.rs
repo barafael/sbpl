@@ -10,7 +10,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 
-use crate::ops::loses_a_backslash;
+use crate::ops::{is_unknown_control, loses_a_backslash};
 use crate::ops::{
     registry, Analysis, Effect, Filter, Rule, StringValue, Value, ValueKind, MAX_LITERAL_LEN,
 };
@@ -462,7 +462,7 @@ fn check_value(value: &Value, out: &mut Vec<Diagnostic>) {
     match &value.kind {
         ValueKind::String(s) => {
             check_length(s, value.span, out);
-            if s.decoded.chars().any(|c| c.is_control()) {
+            if s.decoded.chars().any(is_unknown_control) {
                 out.push(Diagnostic::new(
                     Severity::Warning,
                     DiagnosticCode::ControlCharacter,

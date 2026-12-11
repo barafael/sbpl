@@ -109,7 +109,7 @@ proptest! {
     /// unchanged.
     #[test]
     fn quoted_text_survives_the_whole_stack(text in arb::text()) {
-        let control = text.char_indices().find(|(_, c)| c.is_control());
+        let control = text.char_indices().find(|(_, c)| c.is_control() && !matches!(c, '\n' | '\t'));
         let quoted = match (quote(&text), control) {
             (Ok(quoted), None) => quoted,
             (Err(QuoteError::ControlCharacter { offset, character }), Some(first)) => {
@@ -183,7 +183,9 @@ proptest! {
             0..6,
         ),
     ) {
-        let clean = |text: &str| -> String { text.chars().filter(|c| !c.is_control()).collect() };
+        let clean = |text: &str| -> String {
+            text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect()
+        };
         let mut profile = build::Rules::new();
         profile.push(build::Rule::deny("default").unfiltered());
         let mut expected = vec!["deny default".to_string()];

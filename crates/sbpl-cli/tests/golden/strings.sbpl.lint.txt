@@ -1,5 +1,5 @@
 $ sbpl lint --format json strings.sbpl
 exit: 0
 --- stdout
-{"files":[{"complete":true,"diagnostics":[{"code":"lint.control-character","column":12,"end":158,"line":7,"message":"string contains a control character","severity":"warning","start":146}],"path":"strings.sbpl"}],"schema":"sbpl.lint/1","version":"0.2.0"}
+{"files":[{"complete":true,"diagnostics":[],"path":"strings.sbpl"}],"schema":"sbpl.lint/1","version":"0.2.0"}
 --- stderr

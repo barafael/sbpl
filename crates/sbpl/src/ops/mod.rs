@@ -18,7 +18,7 @@ pub use value::{
     MAX_LITERAL_LEN,
 };
 
-pub(crate) use value::loses_a_backslash;
+pub(crate) use value::{is_unknown_control, loses_a_backslash};
 
 use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};

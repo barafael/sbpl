@@ -267,11 +267,17 @@ pub enum QuoteError {
     TrailingBackslash,
 }
 
-fn refuse_control_characters(text: &str) -> Result<(), QuoteError> {
-    match text.char_indices().find(|(_, c)| c.is_control()) {
+fn refuse(text: &str, unknown: fn(char) -> bool) -> Result<(), QuoteError> {
+    match text.char_indices().find(|(_, c)| unknown(*c)) {
         Some((offset, character)) => Err(QuoteError::ControlCharacter { offset, character }),
         None => Ok(()),
     }
+}
+
+/// Whether `c` is a control character that Seatbelt may not read back from a
+/// plain string.
+pub(crate) fn is_unknown_control(c: char) -> bool {
+    c.is_control() && !matches!(c, '\n' | '\t')
 }
 
 fn refuse_long(text: &str) -> Result<(), QuoteError> {
@@ -283,10 +289,11 @@ fn refuse_long(text: &str) -> Result<(), QuoteError> {
 
 /// `text` as a string literal: `"…"`, with `\` and `"` escaped.
 ///
-/// Text with a control character (C0, DEL or C1) is refused, and so is text
-/// over [`MAX_LITERAL_LEN`].
+/// A newline and a tab become `\n` and `\t`, which Seatbelt reads back, as
+/// measured on macOS 15 and 26. Text with another control character (C0, DEL
+/// or C1) is refused, and so is text over [`MAX_LITERAL_LEN`].
 pub fn quote(text: &str) -> Result<String, QuoteError> {
-    refuse_control_characters(text)?;
+    refuse(text, is_unknown_control)?;
     refuse_long(text)?;
     Ok(display_string(text))
 }
@@ -298,10 +305,10 @@ pub fn quote(text: &str) -> Result<String, QuoteError> {
 /// becomes a plain string instead: `"…"`, with `\` and `"` escaped. Regex
 /// filters take either. A backslash that already escapes a `"` is dropped.
 ///
-/// The same texts are refused as by [`quote`], and so is a pattern that ends
-/// in a lone backslash.
+/// The same texts are refused as by [`quote`], and so is a pattern with a
+/// newline or a tab, or one that ends in a lone backslash.
 pub fn quote_regex(pattern: &str) -> Result<String, QuoteError> {
-    refuse_control_characters(pattern)?;
+    refuse(pattern, char::is_control)?;
     let trailing = pattern.len() - pattern.trim_end_matches('\\').len();
     if trailing % 2 == 1 {
         return Err(QuoteError::TrailingBackslash);

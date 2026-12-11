@@ -238,6 +238,23 @@ ask '\r' "(deny file-read-data (literal \"$dir/c\\rr\"))" denied /bin/cat "$dir/
 esc=$'\033'
 printf x >"$dir/e${esc}e"
 ask '\x1b' "(deny file-read-data (literal \"$dir/e\\x1be\"))" denied /bin/cat "$dir/e${esc}e"
+# More C0 and DEL, as hex escapes.
+for code in 01 7f; do
+    c=$(printf "\\$(printf %o "0x$code")")
+    printf x >"$dir/h${c}h"
+    ask "\\x$code" "(deny file-read-data (literal \"$dir/h\\x${code}h\"))" denied /bin/cat "$dir/h${c}h"
+done
+# C1 characters, as UTF-8: raw in the string, or as two hex escapes.
+for c1 in '\302\205' '\302\230'; do
+    c=$(printf "$c1")
+    printf x >"$dir/u${c}u"
+    ask "C1 $c1, raw" "(deny file-read-data (literal \"$dir/u${c}u\"))" denied /bin/cat "$dir/u${c}u"
+done
+c=$(printf '\302\205')
+ask 'C1 \302\205, as \xc2\x85' "(deny file-read-data (literal \"$dir/u\\xc2\\x85u\"))" denied /bin/cat "$dir/u${c}u"
+# A control: another file, so a rule that matched everything would show.
+printf x >"$dir/uXu"
+ask 'C1 \302\205, raw, on another file' "(deny file-read-data (literal \"$dir/u${c}u\"))" allowed /bin/cat "$dir/uXu"
 
 # Two volumes: one that ignores case, like most, and one that does not.
 case_table() { # where directory

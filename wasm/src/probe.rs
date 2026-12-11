@@ -11,16 +11,19 @@
 //!   [`sbpl::ops::precedence`]): roughly, the one that names the operation most
 //!   closely; with no applicable rule the request is denied.
 //!
+//! Paths match in any case, as on macOS 15 and 26, even on a volume where case
+//! counts.
+//!
 //! Matching is three-valued: filters the probe cannot evaluate statically
 //! (`(param …)` arguments, entitlements, vnode types, …) are `unknown`, and
 //! an unknown rule stronger than the deciding one makes the verdict undetermined.
 //! The kernel's evaluator is the authority; this is a reading aid.
 
-use regex_lite::Regex;
+use regex_lite::RegexBuilder;
 use serde::Serialize;
 use strum::{Display, IntoStaticStr};
 
-use sbpl::ops::{self, Effect, Filter, Rule, Value, ValueKind};
+use sbpl::ops::{self, registry, Effect, Filter, Rule, Value, ValueKind};
 
 use crate::offsets::{Range, Utf16Map};
 
@@ -232,14 +235,21 @@ fn eval_filter(filter: &Filter, subject: &str, reasons: &mut Vec<String>) -> Tru
 
 fn eval_arg(filter: &str, arg: &Value, subject: &str) -> Truth {
     match (&arg.kind, filter) {
-        (ValueKind::Regex(pattern), _) => regex_match(&pattern.decoded, subject),
-        (ValueKind::String(pattern), name) if name == "regex" || name.ends_with("-regex") => {
-            regex_match(&pattern.decoded, subject)
+        (ValueKind::Regex(pattern), name) => regex_match(name, &pattern.decoded, subject),
+        (ValueKind::String(pattern), name) if registry::is_regex_filter(name) => {
+            regex_match(name, &pattern.decoded, subject)
         }
-        (ValueKind::String(path), "literal") => bool_truth(subject == path.decoded),
-        (ValueKind::String(path), "subpath") => bool_truth(is_subpath(subject, &path.decoded)),
+        (ValueKind::String(path), "subpath") => path_match(&path.decoded, subject, is_subpath),
         (ValueKind::String(prefix), name) if name == "prefix" || name.ends_with("-prefix") => {
-            bool_truth(subject.starts_with(prefix.decoded.as_str()))
+            let matches = |root: &str, subject: &str| subject.starts_with(root);
+            if is_path_filter(name) {
+                path_match(&prefix.decoded, subject, matches)
+            } else {
+                bool_truth(matches(&prefix.decoded, subject))
+            }
+        }
+        (ValueKind::String(path), name) if is_path_filter(name) => {
+            path_match(&path.decoded, subject, |path, subject| path == subject)
         }
         // Name filters: global-name, sysctl-name, preference-domain, …
         (ValueKind::String(name), filter) if !filter.contains("vnode") => {
@@ -249,18 +259,73 @@ fn eval_arg(filter: &str, arg: &Value, subject: &str) -> Truth {
     }
 }
 
-fn is_subpath(path: &str, root: &str) -> bool {
-    let root = root.strip_suffix('/').unwrap_or(root);
-    path == root
-        || path
-            .strip_prefix(root)
-            .is_some_and(|rest| rest.starts_with('/'))
+fn is_path_filter(name: &str) -> bool {
+    registry::is_path_filter(name) || matches!(name, "prefix" | "regex")
 }
 
-fn regex_match(pattern: &str, subject: &str) -> Truth {
-    match Regex::new(pattern) {
-        Ok(regex) => bool_truth(regex.is_match(subject)),
-        Err(_) => Truth::Unknown,
+fn is_subpath(root: &str, path: &str) -> bool {
+    let root = root.strip_suffix('/').unwrap_or(root);
+    path.strip_prefix(root)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Seatbelt ignores case in paths, on any volume. It seems to fold other
+/// letters too (`É` is `é`), but how far is not known, so a match that takes
+/// that is unknown.
+fn path_match(rule: &str, subject: &str, matches: impl Fn(&str, &str) -> bool) -> Truth {
+    let ascii = str::to_ascii_lowercase;
+    if matches(&ascii(rule), &ascii(subject)) {
+        return Truth::Yes;
+    }
+    if [rule, subject].into_iter().any(has_loose_accent)
+        || matches(&ascii(&fold(rule)), &ascii(&fold(subject)))
+    {
+        return Truth::Unknown;
+    }
+    Truth::No
+}
+
+/// `text` with every letter outside ASCII without case: `É` is `é`, and `ß` is
+/// `ss`.
+fn fold(text: &str) -> String {
+    text.chars()
+        .flat_map(|c| {
+            if c.is_ascii() {
+                String::from(c)
+            } else {
+                c.to_uppercase().collect::<String>().to_lowercase()
+            }
+            .chars()
+            .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Whether `text` has an accent that is a character of its own, after its
+/// letter. Telling which letter with an accent that is takes large tables.
+fn has_loose_accent(text: &str) -> bool {
+    text.contains(|c| matches!(c, '\u{300}'..='\u{36f}'))
+}
+
+fn regex_match(filter: &str, pattern: &str, subject: &str) -> Truth {
+    let path = is_path_filter(filter);
+    let matches = |pattern: &str, subject: &str| {
+        let regex = RegexBuilder::new(pattern)
+            .case_insensitive(path)
+            .dot_matches_new_line(true)
+            .build();
+        regex.ok().map(|regex| regex.is_match(subject))
+    };
+    match matches(pattern, subject) {
+        Some(true) => Truth::Yes,
+        Some(false) if !path => Truth::No,
+        Some(false)
+            if ![pattern, subject].into_iter().any(has_loose_accent)
+                && matches(&fold(pattern), &fold(subject)) == Some(false) =>
+        {
+            Truth::No
+        }
+        _ => Truth::Unknown,
     }
 }
 
@@ -305,6 +370,34 @@ mod tests {
         );
         assert_eq!(verdict("file-read-data", "/usr/libexec/x"), Verdict::Deny);
         assert_eq!(verdict("file-read-data", "/etc/hosts"), Verdict::Allow);
+    }
+
+    #[test]
+    fn case_counts_in_names_but_not_in_paths() {
+        let verdict = |filter: &str, subject: &str| {
+            probe(&format!("(allow x {filter})"), "x", subject).verdict
+        };
+        use Verdict::{Allow, ImplicitDeny, Undetermined};
+        for (filter, subject, expected) in [
+            (r#"(literal "/a/B")"#, "/A/b", Allow),
+            (r#"(subpath "/a/B/")"#, "/A/b/c", Allow),
+            (r#"(subpath "/a/B")"#, "/A/bc", ImplicitDeny),
+            (r#"(prefix "/a/B")"#, "/A/bc", Allow),
+            (r##"(regex #"^/a/[B]$")"##, "/A/b", Allow),
+            (r##"(regex #"^/a.b$")"##, "/a\nb", Allow),
+            (r#"(global-name "com.x")"#, "com.X", ImplicitDeny),
+            (r##"(global-name-regex #"com.x")"##, "com.X", ImplicitDeny),
+            // Outside ASCII it is not known well enough.
+            (r#"(literal "/é")"#, "/é", Allow),
+            (r#"(literal "/é")"#, "/É", Undetermined),
+            (r#"(literal "/é")"#, "/e\u{301}", Undetermined),
+            (r#"(subpath "/STRASSE")"#, "/straße/a", Undetermined),
+            (r##"(regex #"/é$")"##, "/É", Undetermined),
+            (r#"(literal "/é")"#, "/è", ImplicitDeny),
+            (r##"(regex #"/é$")"##, "/è", ImplicitDeny),
+        ] {
+            assert_eq!(verdict(filter, subject), expected, "{filter} {subject}");
+        }
     }
 
     #[test]

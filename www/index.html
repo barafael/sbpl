@@ -114,7 +114,7 @@
       </div>
 
       <div class="panel" role="tabpanel" data-panel="probe" hidden>
-        <p class="hint">Would this request be allowed? A static reading: the last applicable rule decides, filters the probe cannot evaluate make the answer undetermined.</p>
+        <p class="hint">Would this request be allowed? A static reading: the rule that names the operation most closely decides, then one with filters, then the last. Paths match in any case. Filters the probe cannot evaluate make the answer undetermined.</p>
         <div class="controls">
           <label class="field grow">Operation
             <input id="probe-op" list="operations" value="file-read-data" autocomplete="off">

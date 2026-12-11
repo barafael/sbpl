@@ -336,7 +336,7 @@ fn lost_filters<'a>(earlier: &'a Rule, later: &'a Rule) -> Option<Vec<&'a Filter
 /// Whether two `literal` or `subpath` filters have a path in common.
 fn paths_overlap(a: &Filter, b: &Filter) -> Option<bool> {
     /// The path, and whether what is below it counts too.
-    fn path(filter: &Filter) -> Option<(&str, bool)> {
+    fn path(filter: &Filter) -> Option<(String, bool)> {
         let subpath = match filter.name.as_str() {
             "literal" => false,
             "subpath" => true,
@@ -346,7 +346,11 @@ fn paths_overlap(a: &Filter, b: &Filter) -> Option<bool> {
             [Value {
                 kind: ValueKind::String(path),
                 ..
-            }] => Some((path.decoded.trim_end_matches('/'), subpath)),
+            }] => {
+                // Seatbelt ignores case.
+                let path = path.decoded.trim_end_matches('/').to_ascii_lowercase();
+                Some((path, subpath))
+            }
             _ => None,
         }
     }
@@ -355,7 +359,7 @@ fn paths_overlap(a: &Filter, b: &Filter) -> Option<bool> {
         path.strip_prefix(root)
             .is_some_and(|rest| rest.starts_with('/'))
     };
-    Some(a == b || (a_subpath && below(b, a)) || (b_subpath && below(a, b)))
+    Some(a == b || (a_subpath && below(&b, &a)) || (b_subpath && below(&a, &b)))
 }
 
 fn check_filter(filter: &Filter, out: &mut Vec<Diagnostic>) {

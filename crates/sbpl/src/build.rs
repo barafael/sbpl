@@ -327,6 +327,8 @@ fn write_args(args: &[Arg], out: &mut String) -> Result<(), WriteError> {
 }
 
 /// What a rule applies to, like `(subpath "/usr/lib")`.
+/// Seatbelt ignores case in paths, even on a volume where case counts: there,
+/// an `allow` for `/a` also covers `/A`.
 ///
 /// Equal to a `str` if that is how it is written, so that a test can say
 /// what it expects.

@@ -398,7 +398,7 @@ fn rules_that_do_not_override_an_earlier_one_are_flagged() {
             Some((Warning, data)),
         ),
         (
-            "(deny file-read-data (subpath \"/a/\")) (allow file* (literal \"/a/b\"))",
+            "(deny file-read-data (subpath \"/A/\")) (allow file* (literal \"/a/b\"))",
             Some((Info, data)),
         ),
         (

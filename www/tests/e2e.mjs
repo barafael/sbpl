@@ -325,10 +325,15 @@ scenario("diff compares the editor with the after profile", async (page) => {
   assert(removed.includes("(deny network*)"), removed);
   await page.eval(`document.getElementById("diff-copy").click();`);
   await page.waitFor(`document.querySelector("#diff-result .empty") !== null`, { what: "no changes" });
-  // Moving the catch-all deny to the end revokes everything after it.
+  // Of two rules on one operation, the last one wins.
   await page.eval(`
     const a = document.getElementById("diff-after");
-    a.value = a.value.replace("(deny default)\\n", "") + "(deny default)\\n";
+    const set = (element, value) => {
+      element.value = value;
+      element.dispatchEvent(new Event("input"));
+    };
+    set(document.getElementById("source"), a.value + "(deny signal)\\n(allow signal)\\n");
+    a.value += "(allow signal)\\n(deny signal)\\n";
     a.dispatchEvent(new Event("input"));`);
   await page.waitFor(`document.querySelector("#diff-result .reordered") !== null`, { what: "reordered rules" });
   const direction = await page.eval(`return document.querySelector("#diff-result .verdict b").textContent;`);

@@ -12,6 +12,7 @@ use sbpl::ops::Effect;
 
 /// Operations used by generated rules. A small pool, so rules overlap.
 pub const OPERATIONS: &[&str] = &[
+    "file*",
     "file-read*",
     "file-read-data",
     "file-read-metadata",

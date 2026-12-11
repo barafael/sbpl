@@ -16,8 +16,8 @@
 //! by [`Rules::to_profile`], so no text comes out of a profile with one in
 //! it.
 //!
-//! Rules are written in the order they are added, since the last rule that
-//! matches a request decides it.
+//! Rules are written in the order they are added. Which of two rules wins is
+//! only partly a matter of order: see [`crate::ops::precedence`].
 //!
 //! ```
 //! use sbpl::build::{Filter, Rule, Rules};
@@ -670,13 +670,14 @@ impl Rules {
         Self::default()
     }
 
-    /// Adds a rule, which overrides the ones before it. To add the result of
+    /// Adds a rule, which overrides the ones before it that are equally strong
+    /// (see [`crate::ops::precedence`]). To add the result of
     /// [`RuleHead::matching_any`], use [`Extend::extend`].
     pub fn push(&mut self, rule: Rule) {
         self.items.push(Item::Rule(rule));
     }
 
-    /// Adds all of `other`, which overrides what is here.
+    /// Adds all of `other`, after what is here.
     pub fn append(&mut self, other: Rules) {
         self.items.extend(other.items);
     }

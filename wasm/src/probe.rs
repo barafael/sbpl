@@ -7,12 +7,13 @@
 //! * the filters of one rule are alternatives (any may match); a rule without
 //!   filters matches everything; `require-all`/`-any`/`-not` combine nested
 //!   filters;
-//! * the last applicable rule decides; with no applicable rule the request is
-//!   denied.
+//! * of the applicable rules, the one with the greatest precedence decides (see
+//!   [`sbpl::ops::precedence`]): roughly, the one that names the operation most
+//!   closely; with no applicable rule the request is denied.
 //!
 //! Matching is three-valued: filters the probe cannot evaluate statically
 //! (`(param …)` arguments, entitlements, vnode types, …) are `unknown`, and
-//! an unknown rule after the deciding one makes the verdict undetermined.
+//! an unknown rule stronger than the deciding one makes the verdict undetermined.
 //! The kernel's evaluator is the authority; this is a reading aid.
 
 use regex_lite::Regex;
@@ -105,35 +106,44 @@ pub fn probe(source: &str, operation: &str, subject: &str) -> ProbeView {
         .map(|rule| trace_rule(rule, operation, subject, &map))
         .collect();
 
-    let truths: Vec<(Truth, Effect)> = analysis
+    // The rules that apply, weakest first. The sort is stable, so of two
+    // equally strong rules the later one comes later.
+    let mut order: Vec<_> = analysis
         .rules
         .iter()
-        .zip(&trace)
-        .map(|(rule, t)| (t.matches, rule.effect))
+        .enumerate()
+        .filter_map(|(index, rule)| Some((rule.precedence(operation)?, index)))
+        .collect();
+    order.sort();
+    let truths: Vec<(usize, Truth, Effect)> = order
+        .into_iter()
+        .map(|(_, index)| (index, trace[index].matches, analysis.rules[index].effect))
         .collect();
 
-    // Walk from the last rule: the first certain match decides, unless an
-    // unknown rule with a different effect sits after it.
+    // Walk from the strongest rule: the first certain match decides, unless
+    // an unknown rule with a different effect is stronger.
     let mut deciding = None;
     let mut doubt = false;
-    for (index, (truth, effect)) in truths.iter().enumerate().rev() {
+    for (position, (index, truth, effect)) in truths.iter().enumerate().rev() {
         match truth {
             Truth::Yes => {
-                deciding = Some(index);
+                deciding = Some(*index);
                 break;
             }
             Truth::Unknown => {
-                let differs = truths[..index]
+                let differs = truths[..position]
                     .iter()
                     .rev()
-                    .find(|(t, _)| *t == Truth::Yes)
-                    .map_or(true, |(_, e)| e != effect);
+                    .find(|(_, t, _)| *t == Truth::Yes)
+                    .map_or(true, |(_, _, e)| e != effect);
                 doubt |= differs;
             }
             Truth::No => {}
         }
     }
-    let certain = deciding.map_or(Verdict::ImplicitDeny, |i| verdict_of(truths[i].1));
+    let certain = deciding.map_or(Verdict::ImplicitDeny, |i| {
+        verdict_of(analysis.rules[i].effect)
+    });
     let verdict = if doubt {
         Verdict::Undetermined
     } else {
@@ -160,14 +170,7 @@ fn verdict_of(effect: Effect) -> Verdict {
 
 fn trace_rule(rule: &Rule, operation: &str, subject: &str, map: &Utf16Map) -> RuleTrace {
     let mut reasons = Vec::new();
-    let applies = rule.default
-        || rule.operations.iter().any(|op| {
-            let name = op.name.as_str();
-            name == operation
-                || name
-                    .strip_suffix('*')
-                    .is_some_and(|prefix| operation.starts_with(prefix))
-        });
+    let applies = rule.precedence(operation).is_some();
     let matches = if !applies {
         Truth::No
     } else if rule.filters.is_empty() {
@@ -287,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn last_applicable_rule_decides() {
+    fn strongest_applicable_rule_decides() {
         assert_eq!(
             verdict("file-read-data", "/usr/lib/libz.dylib"),
             Verdict::Allow

@@ -8,8 +8,10 @@
 
 mod value;
 
+pub mod precedence;
 pub mod registry;
 
+pub use precedence::Precedence;
 pub use registry::{Family, FilterInfo, OperationInfo};
 pub use value::{
     decode_plain_body, decode_regex_body, escape_regex, quote, quote_regex, quoted_len, QuoteError,

@@ -156,22 +156,24 @@ fn an_unfiltered_rule_is_the_widest() {
     assert_eq!(compare(some, all).privilege, Privilege::Decreased);
 }
 
-/// The last matching rule wins, so moving the catch-all deny to the end
-/// revokes everything and moving it to the front restores it.
+/// Between rules on one operation the last one wins.
 #[test]
 fn moving_a_rule_past_one_with_another_effect_is_a_change() {
-    let first = "(deny default) (allow file-read* (subpath \"/a\")) (allow signal)";
-    let last = "(allow file-read* (subpath \"/a\")) (allow signal) (deny default)";
+    let first = "(deny signal) (allow signal mach-lookup) (delegate signal) (allow sysctl-read)";
+    let last = "(allow signal mach-lookup) (delegate signal) (allow sysctl-read) (deny signal)";
 
     let result = compare(first, last);
     assert!(!result.is_empty());
-    assert_eq!(result.unchanged, 3);
+    assert_eq!(result.unchanged, 4);
     assert_eq!(result.total_changes(), 2);
     assert_eq!(result.reordered.len(), 2);
-    assert!(result.reordered.iter().all(|r| r.winner.signature.default));
+    assert!(result
+        .reordered
+        .iter()
+        .all(|r| r.winner.signature.is_deny()));
     assert_eq!(
         result.reordered[0].winner.span.unwrap().text(last),
-        "(deny default)"
+        "(deny signal)"
     );
     assert_eq!(result.privilege, Privilege::Decreased);
 
@@ -179,12 +181,12 @@ fn moving_a_rule_past_one_with_another_effect_is_a_change() {
     assert!(result
         .reordered
         .iter()
-        .all(|r| r.overridden.signature.default));
+        .all(|r| r.overridden.signature.is_deny()));
     assert_eq!(result.privilege, Privilege::Increased);
 }
 
 #[test]
-fn order_matters_only_between_overlapping_operations() {
+fn order_matters_only_between_equally_strong_rules() {
     let swap = |a: &str, b: &str| compare(&format!("{a}{b}"), &format!("{b}{a}")).privilege;
     assert_eq!(
         swap("(allow file-read*)", "(deny mach-lookup)"),
@@ -196,10 +198,25 @@ fn order_matters_only_between_overlapping_operations() {
     );
     assert_eq!(
         swap("(allow file-read*)", "(deny file-read-data)"),
-        Privilege::Increased
+        Privilege::Unchanged
     );
     assert_eq!(
-        swap("(deny file*)", "(allow file-read*)"),
+        swap("(deny default)", "(allow signal)"),
+        Privilege::Unchanged
+    );
+    assert_eq!(
+        swap("(deny signal)", "(allow signal (target self))"),
+        Privilege::Unchanged
+    );
+    assert_eq!(
+        swap(
+            "(deny signal (target self))",
+            "(allow signal (target others))"
+        ),
+        Privilege::Decreased
+    );
+    assert_eq!(
+        swap("(deny default)", "(allow default)"),
         Privilege::Decreased
     );
     assert_eq!(
@@ -216,19 +233,28 @@ fn order_matters_only_between_overlapping_operations() {
 #[test]
 fn a_changed_rule_can_also_move() {
     let result = compare(
-        "(deny file-read*) (allow file-read* (subpath \"/a\"))",
-        "(allow file-read* (subpath \"/a\") (subpath \"/b\")) (deny file-read*)",
+        "(deny file-read* (literal \"/a/x\")) (allow file-read* (subpath \"/a\"))",
+        "(allow file-read* (subpath \"/a\") (subpath \"/b\")) (deny file-read* (literal \"/a/x\"))",
     );
     assert_eq!((result.changed.len(), result.reordered.len()), (1, 1));
     assert_eq!(result.privilege, Privilege::Mixed);
 }
 
+/// The first filter narrows a rule but also puts it before those without.
+#[test]
+fn a_first_filter_also_makes_a_rule_stronger() {
+    let with = |filter: &str| format!("(allow file-read*{filter}) (deny file-read*) (deny signal)");
+    let (none, one) = (with(""), with(" (subpath \"/a\")"));
+    assert_eq!(compare(&none, &one).privilege, Privilege::Mixed);
+    assert_eq!(compare(&one, &none).privilege, Privilege::Mixed);
+}
+
 #[test]
 fn every_kind_of_change_is_counted() {
     let result = compare(
-        "(allow signal) (allow file-read* (subpath \"/a\")) (allow mach*) (deny mach-lookup)",
+        "(allow signal) (allow file-read* (subpath \"/a\")) (allow mach-lookup) (deny mach-lookup)",
         "(allow sysctl-read) (allow process-fork) (allow file-read* (subpath \"/b\")) \
-         (deny mach-lookup) (allow mach*)",
+         (deny mach-lookup) (allow mach-lookup)",
     );
     let counts = (
         result.added.len(),

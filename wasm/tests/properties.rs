@@ -119,18 +119,23 @@ proptest! {
         }
     }
 
-    /// A final catch-all rule decides every request.
+    /// A final rule that names the operation and matches is the strongest.
     #[test]
-    fn the_last_default_rule_decides(
+    fn the_last_rule_for_the_operation_decides(
         model in arb::profile(arb::filter()),
         allow in any::<bool>(),
         operation in select(REQUESTS),
-        subject in arb::text(),
+        subject in select(SUBJECTS),
     ) {
         let mut model = model;
         let effect = if allow { Effect::Allow } else { Effect::Deny };
-        model.rules.push(Rule { effect, operations: vec![], filters: vec![], report: false });
-        let view = probe(&model.source(), operation, &subject);
+        model.rules.push(Rule {
+            effect,
+            operations: vec![operation],
+            filters: vec![Filter::Text("literal", subject.into())],
+            report: false,
+        });
+        let view = probe(&model.source(), operation, subject);
         prop_assert_eq!(view.verdict, if allow { Verdict::Allow } else { Verdict::Deny });
         prop_assert_eq!(view.deciding, Some(model.rules.len() - 1));
     }

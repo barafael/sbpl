@@ -173,9 +173,10 @@ Formatting is checked by `xtask check-corpus` for token and rule preservation.
 
 ## Diffing
 
-`diff` compares canonical rule signatures. The last matching rule wins, so a
-rule that moved past one with another effect and a common operation is
-reported as reordered; any other move is not a change. It reports added,
+`diff` compares canonical rule signatures. The order of two rules
+decides only if they name the same operation and both have filters or both have
+none, so only a move past such a rule with another effect is reported as
+reordered (`sbpl::ops::precedence` says which rule wins). It reports added,
 removed, changed and reordered rules and a coarse privilege direction
 (`increased`, `decreased`, `mixed`, `unchanged`). Filter-set changes on a paired
 rule count toward the direction; a pure replacement is `mixed`. This is a

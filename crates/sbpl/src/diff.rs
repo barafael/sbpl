@@ -1,9 +1,10 @@
 //! Structural rule diff.
 //!
 //! Two profiles are compared by canonical rule signatures, not by text. The
-//! last matching rule decides a request, so a rule that moved past one with
-//! another effect and a common operation is a change ([`Reordered`]); any
-//! other move is not. The privilege classification is deliberately coarse: it
+//! order of two rules decides only between rules that name the same operation
+//! and both have filters or both have none (see [`crate::ops::precedence`]),
+//! so a move past such a rule with another effect is a change
+//! ([`Reordered`]); any other move is not. The privilege classification is deliberately coarse: it
 //! describes added, removed, changed and reordered rules, and does not work
 //! out which requests two filters have in common.
 
@@ -113,8 +114,9 @@ pub struct ChangedRule {
     pub after_span: Option<Span>,
 }
 
-/// Two rules, in both profiles, whose order flipped. They differ in effect
-/// and can apply to the same operation, so the order decides which one wins.
+/// Two rules, in both profiles, whose order flipped. They differ in effect,
+/// name the same operation and are equally strong for it, so the order decides
+/// which one wins.
 /// Spans index the new source.
 #[derive(Clone, Debug)]
 pub struct Reordered {
@@ -134,26 +136,25 @@ pub struct RuleDiff {
     pub privilege: Privilege,
 }
 
+type Signed<'a> = (RuleSignature, &'a Rule);
+
+fn signed(analysis: &Analysis) -> Vec<Signed<'_>> {
+    let sign = |rule| (RuleSignature::from_rule(rule), rule);
+    analysis.rules.iter().map(sign).collect()
+}
+
 /// Compare two analyses.
 pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
-    let mut old_sigs: Vec<(RuleSignature, Span)> = old
-        .rules
-        .iter()
-        .map(|r| (RuleSignature::from_rule(r), r.span))
-        .collect();
-    let mut new_sigs: Vec<(RuleSignature, Span)> = new
-        .rules
-        .iter()
-        .map(|r| (RuleSignature::from_rule(r), r.span))
-        .collect();
+    let mut old_sigs = signed(old);
+    let mut new_sigs = signed(new);
     old_sigs.sort_by(|a, b| a.0.cmp(&b.0));
     new_sigs.sort_by(|a, b| a.0.cmp(&b.0));
 
-    let mut removed: Vec<(RuleSignature, Span)> = Vec::new();
-    let mut added: Vec<(RuleSignature, Span)> = Vec::new();
+    let mut removed: Vec<Signed<'_>> = Vec::new();
+    let mut added: Vec<Signed<'_>> = Vec::new();
     let mut unchanged = 0usize;
-    // Rules on both sides, as (span in old, signature and span in new).
-    let mut matched: Vec<(Span, (RuleSignature, Span))> = Vec::new();
+    // Rules on both sides, as (old, new).
+    let mut matched: Vec<(&Rule, &Rule)> = Vec::new();
 
     let mut i = 0;
     let mut j = 0;
@@ -161,7 +162,7 @@ pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
         match old_sigs[i].0.cmp(&new_sigs[j].0) {
             core::cmp::Ordering::Equal => {
                 unchanged += 1;
-                matched.push((old_sigs[i].1, new_sigs[j].clone()));
+                matched.push((old_sigs[i].1, new_sigs[j].1));
                 i += 1;
                 j += 1;
             }
@@ -181,18 +182,18 @@ pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
     // Pair removals and additions that share effect and operations: these are
     // filter/modifier changes rather than wholly new rules.
     let mut changed: Vec<ChangedRule> = Vec::new();
-    let mut remaining_added: Vec<(RuleSignature, Span)> = Vec::new();
+    let mut remaining_added: Vec<Signed<'_>> = Vec::new();
     for add in added {
         if let Some(index) = removed.iter().position(|(rem, _)| {
             rem.operation_key() == add.0.operation_key() && rem.default == add.0.default
         }) {
-            let (before, before_span) = removed.remove(index);
-            matched.push((before_span, add.clone()));
+            let (before, old_rule) = removed.remove(index);
+            matched.push((old_rule, add.1));
             changed.push(ChangedRule {
                 before,
                 after: add.0,
-                before_span: Some(before_span),
-                after_span: Some(add.1),
+                before_span: Some(old_rule.span),
+                after_span: Some(add.1.span),
             });
         } else {
             remaining_added.push(add);
@@ -232,6 +233,19 @@ pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
         }
     }
 
+    // A rule that gains its first filter or loses its last one also becomes
+    // stronger or weaker than others, in either direction.
+    let opposes =
+        |rule: &Rule, other: &Rule| rule.effect != other.effect && rule.names_operation_of(other);
+    if matched.iter().any(|(before, after)| {
+        before.filters.is_empty() != after.filters.is_empty()
+            && (old.rules.iter().any(|rule| opposes(before, rule))
+                || new.rules.iter().any(|rule| opposes(after, rule)))
+    }) {
+        increased = true;
+        decreased = true;
+    }
+
     let reordered = reordered(matched);
     for pair in &reordered {
         if rank(pair.winner.signature.effect) > rank(pair.overridden.signature.effect) {
@@ -251,16 +265,16 @@ pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
     RuleDiff {
         added: remaining_added
             .into_iter()
-            .map(|(signature, span)| RuleChange {
+            .map(|(signature, rule)| RuleChange {
                 signature,
-                span: Some(span),
+                span: Some(rule.span),
             })
             .collect(),
         removed: removed
             .into_iter()
-            .map(|(signature, span)| RuleChange {
+            .map(|(signature, rule)| RuleChange {
                 signature,
-                span: Some(span),
+                span: Some(rule.span),
             })
             .collect(),
         changed,
@@ -271,19 +285,19 @@ pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
 }
 
 /// Every pair of matched rules whose order flipped and matters.
-fn reordered(mut matched: Vec<(Span, (RuleSignature, Span))>) -> Vec<Reordered> {
-    matched.sort_by_key(|(_, (_, new))| *new);
+fn reordered(mut matched: Vec<(&Rule, &Rule)>) -> Vec<Reordered> {
+    matched.sort_by_key(|(_, new)| new.span);
+    let change = |rule: &Rule| RuleChange {
+        signature: RuleSignature::from_rule(rule),
+        span: Some(rule.span),
+    };
     let mut out = Vec::new();
     for (i, (old_first, first)) in matched.iter().enumerate() {
         for (old_second, second) in &matched[i + 1..] {
-            if old_second < old_first
-                && first.0.effect != second.0.effect
-                && operations_overlap(&first.0, &second.0)
+            if old_second.span < old_first.span
+                && order_matters(first, second)
+                && order_matters(old_first, old_second)
             {
-                let change = |(signature, span): &(RuleSignature, Span)| RuleChange {
-                    signature: signature.clone(),
-                    span: Some(*span),
-                };
                 out.push(Reordered {
                     overridden: change(first),
                     winner: change(second),
@@ -294,6 +308,11 @@ fn reordered(mut matched: Vec<(Span, (RuleSignature, Span))>) -> Vec<Reordered> 
     out
 }
 
+/// Whether the later one of two rules wins just because it is later.
+fn order_matters(a: &Rule, b: &Rule) -> bool {
+    a.effect != b.effect && a.filters.is_empty() == b.filters.is_empty() && a.names_operation_of(b)
+}
+
 /// How much an effect grants.
 fn rank(effect: Effect) -> u8 {
     match effect {
@@ -301,19 +320,6 @@ fn rank(effect: Effect) -> u8 {
         Effect::Delegate => 1,
         Effect::Allow => 2,
     }
-}
-
-/// Whether some operation is covered by both rules.
-fn operations_overlap(a: &RuleSignature, b: &RuleSignature) -> bool {
-    let covers = |pattern: &str, name: &str| match pattern.strip_suffix('*') {
-        Some(prefix) => name.strip_suffix('*').unwrap_or(name).starts_with(prefix),
-        None => pattern == name,
-    };
-    a.default
-        || b.default
-        || a.operations
-            .iter()
-            .any(|x| b.operations.iter().any(|y| covers(x, y) || covers(y, x)))
 }
 
 /// Whether a rule whose filters went from `before` to `after` matches more

@@ -302,3 +302,15 @@ fn unknown_names_are_for_the_linter() {
         .collect();
     assert_eq!(codes, [DiagnosticCode::UnknownOperation]);
 }
+
+#[test]
+fn a_filter_can_be_an_argument() {
+    let socket = Filter::new(
+        "remote",
+        [
+            Arg::name("unix-socket"),
+            Arg::filter(Filter::text("path-literal", "/x")),
+        ],
+    );
+    assert_eq!(socket, "(remote unix-socket (path-literal \"/x\"))");
+}

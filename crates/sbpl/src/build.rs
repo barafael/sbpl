@@ -294,6 +294,13 @@ impl Arg {
         Self(ArgKind::Number(number))
     }
 
+    /// A filter inside another, like `(path-literal "/x")` in
+    /// `(remote unix-socket (path-literal "/x"))`. Also `Arg::from(filter)`.
+    #[must_use]
+    pub fn filter(filter: Filter) -> Self {
+        Self(ArgKind::Filter(filter))
+    }
+
     fn write(&self, out: &mut String) -> Result<(), WriteError> {
         let text = match &self.0 {
             ArgKind::String(value) => value.quoted(quote)?,

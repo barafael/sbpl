@@ -267,8 +267,8 @@ pub enum QuoteError {
     TrailingBackslash,
 }
 
-fn refuse(text: &str, unknown: fn(char) -> bool) -> Result<(), QuoteError> {
-    match text.char_indices().find(|(_, c)| unknown(*c)) {
+fn refuse_unknown(text: &str) -> Result<(), QuoteError> {
+    match text.char_indices().find(|(_, c)| is_unknown_control(*c)) {
         Some((offset, character)) => Err(QuoteError::ControlCharacter { offset, character }),
         None => Ok(()),
     }
@@ -293,7 +293,7 @@ fn refuse_long(text: &str) -> Result<(), QuoteError> {
 /// measured on macOS 15 and 26. Text with another control character (C0, DEL
 /// or C1) is refused, and so is text over [`MAX_LITERAL_LEN`].
 pub fn quote(text: &str) -> Result<String, QuoteError> {
-    refuse(text, is_unknown_control)?;
+    refuse_unknown(text)?;
     refuse_long(text)?;
     Ok(display_string(text))
 }
@@ -301,19 +301,19 @@ pub fn quote(text: &str) -> Result<String, QuoteError> {
 /// `pattern` as a literal for a regex filter: `#"…"`, where backslashes are
 /// regex syntax and stay as they are.
 ///
-/// Nothing can be escaped in there, not even a `"`, so a pattern with one
+/// Nothing can be escaped in there, so a pattern with a `"`, a newline or a tab
 /// becomes a plain string instead: `"…"`, with `\` and `"` escaped. Regex
 /// filters take either. A backslash that already escapes a `"` is dropped.
 ///
-/// The same texts are refused as by [`quote`], and so is a pattern with a
-/// newline or a tab, or one that ends in a lone backslash.
+/// The same texts are refused as by [`quote`], and so is a pattern that ends
+/// in a lone backslash.
 pub fn quote_regex(pattern: &str) -> Result<String, QuoteError> {
-    refuse(pattern, char::is_control)?;
+    refuse_unknown(pattern)?;
     let trailing = pattern.len() - pattern.trim_end_matches('\\').len();
     if trailing % 2 == 1 {
         return Err(QuoteError::TrailingBackslash);
     }
-    if !pattern.contains('"') {
+    if !pattern.contains(['"', '\n', '\t']) {
         refuse_long(pattern)?;
         return Ok(alloc::format!("#\"{pattern}\""));
     }

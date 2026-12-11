@@ -136,7 +136,8 @@ proptest! {
     /// A pattern is refused, or is one token holding an equivalent pattern.
     #[test]
     fn quoted_regex_is_one_token_with_the_same_pattern(text in arb::text()) {
-        let pattern: String = text.chars().filter(|c| !c.is_control()).collect();
+        let pattern: String =
+            text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect();
         let Ok(quoted) = quote_regex(&pattern) else {
             prop_assert!(pattern.ends_with('\\'));
             return Ok(());
@@ -144,7 +145,7 @@ proptest! {
         let tree = sbpl::parse(&quoted);
         prop_assert!(!tree.has_errors());
         prop_assert_eq!(tree.tokens().len(), 1);
-        if !pattern.contains('"') {
+        if !pattern.contains(['"', '\n', '\t']) {
             prop_assert_eq!(tree.tokens()[0].kind, TokenKind::Regex);
             prop_assert_eq!(&quoted[2..quoted.len() - 1], pattern);
             return Ok(());

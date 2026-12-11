@@ -137,8 +137,8 @@ fn quoting_refuses_control_characters() {
         let text = format!("é{control}");
         if !matches!(control, '\n' | '\t') {
             assert_eq!(quote(&text), expected);
+            assert_eq!(quote_regex(&text), expected);
         }
-        assert_eq!(quote_regex(&text), expected);
     }
 }
 
@@ -166,6 +166,7 @@ fn regex_quoting_keeps_backslashes_and_finds_room_for_quotes() {
         (r"^/a\.b$", r##"#"^/a\.b$""##),
         (r"^/x\\$", r##"#"^/x\\$""##),
         (r#"a"b"#, r#""a\"b""#),
+        ("a\n\\.\tb", r#""a\n\\.\tb""#),
         (r#"a\"b"#, r#""a\"b""#),
         (r#"a\\"b\."#, r#""a\\\\\"b\\.""#),
     ] {

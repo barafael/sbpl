@@ -292,6 +292,8 @@ fn refuse_long(text: &str) -> Result<(), QuoteError> {
 /// A newline and a tab become `\n` and `\t`, which Seatbelt reads back, as
 /// measured on macOS 15 and 26. Text with another control character (C0, DEL
 /// or C1) is refused, and so is text over [`MAX_LITERAL_LEN`].
+///
+/// To refuse newlines and tabs too, check for them before quoting.
 pub fn quote(text: &str) -> Result<String, QuoteError> {
     refuse_unknown(text)?;
     refuse_long(text)?;

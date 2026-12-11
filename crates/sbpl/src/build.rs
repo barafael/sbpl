@@ -55,9 +55,6 @@ use core::fmt;
 use crate::ops::{quote, quote_regex, Effect, QuoteError};
 use crate::syntax::{parse, Diagnostic, Severity};
 
-/// The widest rule that stays on one line, in characters.
-const WIDTH: usize = 100;
-
 // ---------------------------------------------------------------------------
 // errors
 
@@ -558,8 +555,8 @@ impl RuleHead {
 
 /// One rule, like `(allow file-read* (subpath "/usr/lib"))`.
 ///
-/// It is written on one line if that is at most 100 characters wide, and
-/// otherwise with a line for each filter and modifier.
+/// It is written on one line, unless [`multiline`](Self::multiline). For any
+/// other layout there is [`format`](crate::format).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Rule {
     effect: Effect,
@@ -609,7 +606,8 @@ impl Rule {
         self
     }
 
-    /// This rule with a line for each filter and modifier, however short.
+    /// This rule with a line for each filter and modifier, below its
+    /// operations.
     #[must_use]
     pub fn multiline(mut self) -> Self {
         self.multiline = true;
@@ -618,16 +616,7 @@ impl Rule {
 
     /// This rule as SBPL.
     pub fn to_sbpl(&self) -> Result<String, WriteError> {
-        if !self.multiline {
-            let line = self.joined(" ")?;
-            if line.chars().count() <= WIDTH {
-                return Ok(line);
-            }
-        }
-        self.joined("\n  ")
-    }
-
-    fn joined(&self, gap: &str) -> Result<String, WriteError> {
+        let gap = if self.multiline { "\n  " } else { " " };
         let mut out = String::from("(");
         out.push_str(self.effect.into());
         for operation in &self.operations {

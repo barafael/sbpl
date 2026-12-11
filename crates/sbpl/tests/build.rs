@@ -49,15 +49,6 @@ fn rules_on_one_line_or_several() {
 }
 
 #[test]
-fn rules_wider_than_100_characters_are_broken() {
-    for (len, lines) in [(100, 1), (101, 2)] {
-        let path = "é".repeat(len - "(deny file-read* (literal \"\"))".len());
-        let rule = Rule::deny("file-read*").matching(Filter::literal(path));
-        assert_eq!(rule.to_sbpl().unwrap().lines().count(), lines, "{len}");
-    }
-}
-
-#[test]
 fn every_kind_of_argument() {
     for (filter, text) in [
         (Filter::subpath("/a\"b"), r#"(subpath "/a\"b")"#),

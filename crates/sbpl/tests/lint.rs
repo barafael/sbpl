@@ -385,3 +385,68 @@ fn a_conflict_points_at_the_deny_default() {
         .unwrap();
     assert_eq!(conflict.span.text(source), "(deny default)");
 }
+
+#[test]
+fn rules_that_do_not_override_an_earlier_one_are_flagged() {
+    use sbpl::Severity::{Info, Warning};
+    let data = "`file-read-data`: it names it more closely";
+    for (source, expected) in [
+        // The earlier rule names the operation more closely …
+        (
+            "(allow file-read-data (literal \"/a\")) (deny file-read* (subpath \"/\"))",
+            Some((Warning, data)),
+        ),
+        (
+            "(deny file-read-data (subpath \"/a/\")) (allow file* (literal \"/a/b\"))",
+            Some((Info, data)),
+        ),
+        (
+            "(deny file-read-data) (allow file-read* (regex #\"x\"))",
+            Some((Info, data)),
+        ),
+        // … or has filters.
+        (
+            "(allow signal (target self)) (deny signal)",
+            Some((Warning, "`signal`: it has filters")),
+        ),
+        // The other way around, the later rule does override it.
+        (
+            "(deny file-read*) (allow file-read-data (literal \"/a\"))",
+            None,
+        ),
+        ("(deny signal) (allow signal (target self))", None),
+        ("(allow signal) (deny signal)", None),
+        // Rules with one effect, or about something else.
+        ("(deny file-read-data) (deny file-read*)", None),
+        ("(deny file-read-data) (deny file-write*)", None),
+        (
+            "(allow file-read-data (literal \"/a\")) (deny file-read* (subpath \"/ab\"))",
+            None,
+        ),
+        (
+            "(allow file-read-data (literal \"/a\")) (deny file-read* (literal \"/a/b\"))",
+            None,
+        ),
+        // Whether these overlap is not known.
+        (
+            "(allow file-read-data (regex #\"x\")) (deny file-read* (subpath \"/a\"))",
+            None,
+        ),
+        // `default` is there to be overridden.
+        ("(allow signal) (deny default)", None),
+        ("(delegate signal (target self)) (deny signal)", None),
+    ] {
+        let options = LintOptions::default().allow(DiagnosticCode::OperationWithoutFilters);
+        let found = sbpl::check(source, &options)
+            .into_iter()
+            .find(|d| d.code == DiagnosticCode::IneffectiveOrder);
+        match expected {
+            None => assert_eq!(found, None, "{source}"),
+            Some((severity, message)) => {
+                let found = found.expect(source);
+                assert_eq!(found.severity, severity, "{source}");
+                assert!(found.message.ends_with(message), "{}", found.message);
+            }
+        }
+    }
+}

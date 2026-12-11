@@ -1,8 +1,9 @@
 //! Operations-only lints.
 //!
 //! Every check here is something a text tool can honestly know. There are no
-//! claims about kernel behaviour, entitlements, or whether `sandbox-exec` will
-//! accept a profile.
+//! claims about entitlements or whether `sandbox-exec` will accept a profile,
+//! and the only one about the kernel is which rule wins
+//! ([`crate::ops::precedence`]).
 
 use alloc::collections::BTreeSet;
 use alloc::string::String;
@@ -11,7 +12,7 @@ use core::fmt::Write as _;
 
 use crate::ops::loses_a_backslash;
 use crate::ops::{
-    registry, Analysis, Filter, Rule, StringValue, Value, ValueKind, MAX_LITERAL_LEN,
+    registry, Analysis, Effect, Filter, Rule, StringValue, Value, ValueKind, MAX_LITERAL_LEN,
 };
 use crate::syntax::{Diagnostic, DiagnosticCode, Severity, Span, SyntaxTree};
 
@@ -165,6 +166,8 @@ pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: &LintOptions) -> Ve
         }
     }
 
+    check_order(&analysis.rules, &mut out);
+
     // Corpus extraction markers are worth surfacing, but they are not syntax
     // errors: `[UNSUPPORTED]` survives in extracted profiles.
     let mut unsupported_reported = false;
@@ -253,6 +256,85 @@ fn check_rule(rule: &Rule, out: &mut Vec<Diagnostic>) {
             ));
         }
     }
+}
+
+/// Rules that look like they override an earlier one, but do not, because the
+/// earlier one names the operation more closely or is the one with filters.
+/// Says so only where both surely match some request.
+fn check_order(rules: &[Rule], out: &mut Vec<Diagnostic>) {
+    for (index, later) in rules.iter().enumerate() {
+        // `default` is there to be overridden.
+        if later.default || later.effect == Effect::Delegate {
+            continue;
+        }
+        let winner = rules[..index].iter().find_map(|earlier| {
+            if earlier.effect == later.effect || earlier.effect == Effect::Delegate {
+                return None;
+            }
+            // A closer name of the earlier rule, or the same name.
+            let operation = earlier.operations.iter().find(|operation| {
+                let strength = later.precedence(&operation.name);
+                strength.is_some() && earlier.precedence(&operation.name) > strength
+            })?;
+            filters_overlap(&earlier.filters, &later.filters).then_some((earlier, operation))
+        });
+        let Some((earlier, operation)) = winner else {
+            continue;
+        };
+        // A `deny` without effect leaves something open.
+        let severity = match later.effect {
+            Effect::Deny => Severity::Warning,
+            Effect::Allow | Effect::Delegate => Severity::Info,
+        };
+        out.push(Diagnostic::new(
+            severity,
+            DiagnosticCode::IneffectiveOrder,
+            alloc::format!(
+                "the earlier `{}` still decides `{}`: it {}",
+                crate::ops::render_rule(earlier),
+                operation.name,
+                if later.operations.iter().any(|op| op.name == operation.name) {
+                    "has filters"
+                } else {
+                    "names it more closely"
+                },
+            ),
+            later.span,
+        ));
+    }
+}
+
+/// Whether some request surely passes both lists of filters.
+fn filters_overlap(a: &[Filter], b: &[Filter]) -> bool {
+    a.is_empty()
+        || b.is_empty()
+        || a.iter()
+            .any(|x| b.iter().any(|y| paths_overlap(x, y).unwrap_or(false)))
+}
+
+/// Whether two `literal` or `subpath` filters have a path in common.
+fn paths_overlap(a: &Filter, b: &Filter) -> Option<bool> {
+    /// The path, and whether what is below it counts too.
+    fn path(filter: &Filter) -> Option<(&str, bool)> {
+        let subpath = match filter.name.as_str() {
+            "literal" => false,
+            "subpath" => true,
+            _ => return None,
+        };
+        match filter.args.as_slice() {
+            [Value {
+                kind: ValueKind::String(path),
+                ..
+            }] => Some((path.decoded.trim_end_matches('/'), subpath)),
+            _ => None,
+        }
+    }
+    let ((a, a_subpath), (b, b_subpath)) = (path(a)?, path(b)?);
+    let below = |path: &str, root: &str| {
+        path.strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with('/'))
+    };
+    Some(a == b || (a_subpath && below(b, a)) || (b_subpath && below(a, b)))
 }
 
 fn check_filter(filter: &Filter, out: &mut Vec<Diagnostic>) {

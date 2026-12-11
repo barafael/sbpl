@@ -154,6 +154,8 @@ pub enum DiagnosticCode {
     ConflictingDefault,
     #[strum(serialize = "lint.empty-profile")]
     EmptyProfile,
+    #[strum(serialize = "lint.ineffective-order")]
+    IneffectiveOrder,
     #[strum(serialize = "lint.unknown-family")]
     UnknownFamily,
 }

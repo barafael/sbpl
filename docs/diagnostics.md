@@ -55,6 +55,7 @@ Unknown names are warnings with spelling suggestions, not parse errors.
 | `lint.unsupported-marker` | info | the profile contains `[UNSUPPORTED]` |
 | `lint.conflicting-default` | warning | both `(allow default)` and `(deny default)` |
 | `lint.empty-profile` | info | no rules and no dynamic constructs |
+| `lint.ineffective-order` | warning, or info for an `allow` | a rule does not override an earlier one, which names the operation more closely or has filters (measured on macOS 15 and 26) |
 | `lint.unknown-family` | warning | reserved for registry entries with no family |
 
 `--no-info` suppresses informational diagnostics; `--deny-warnings` makes

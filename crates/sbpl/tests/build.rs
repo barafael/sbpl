@@ -1,6 +1,6 @@
-use sbpl::build::{Arg, Filter, Modifier, Name, Rule, Rules, WriteError};
+use sbpl::build::{Arg, Filter, Modifier, Name, Rule, RuleHead, Rules, WriteError};
 use sbpl::lint::LintOptions;
-use sbpl::ops::QuoteError;
+use sbpl::ops::{Effect, QuoteError};
 use sbpl::DiagnosticCode;
 
 fn rules(rules: impl IntoIterator<Item = Rule>) -> Rules {
@@ -23,6 +23,17 @@ fn no_filters_is_no_rule() {
     let none = rules(Rule::allow("process-exec").matching_any([]));
     assert_eq!(none.to_profile().as_deref(), Ok("(version 1)\n"));
     assert_eq!(none.to_sbpl().as_deref(), Ok(""));
+}
+
+#[test]
+fn operations_listed_at_run_time() {
+    let head = |operations: &[&'static str]| RuleHead::any(Effect::Allow, operations.to_vec());
+    assert!(head(&[]).is_none());
+    let rule = head(&["file-read*", "file-write*"]).unwrap();
+    assert_eq!(
+        rule.unfiltered().to_sbpl().unwrap(),
+        "(allow file-read* file-write*)"
+    );
 }
 
 #[test]

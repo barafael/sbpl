@@ -28,6 +28,25 @@ fn reordering_rules_with_one_effect_is_not_a_change() {
 }
 
 #[test]
+fn a_combinator_of_one_filter_is_that_filter() {
+    let plain = r#"(deny file-read* (subpath "/a"))"#;
+    for combined in [
+        r#"(deny file-read* (require-all (subpath "/a")))"#,
+        r#"(deny file-read* (require-any (require-all (subpath "/a"))))"#,
+    ] {
+        assert!(compare(combined, plain).is_empty(), "{combined}");
+    }
+    for other in [
+        r#"(deny file-read* (require-not (subpath "/a")))"#,
+        r#"(deny file-read* (require-all (subpath "/a") (subpath "/b")))"#,
+        r#"(deny file-read* (require-all (subpath "/a") (if x y)))"#,
+        r#"(deny file-read* (require-all))"#,
+    ] {
+        assert!(!compare(other, plain).is_empty(), "{other}");
+    }
+}
+
+#[test]
 fn adding_an_allow_rule_increases_privilege() {
     let old = r#"(deny default)
 (allow file-read* (subpath "/a"))"#;

@@ -75,7 +75,14 @@ impl Filter {
         registry::is_combinator(&self.name)
     }
 
+    /// Canonical signature used by duplicate detection and diffing. One filter
+    /// in a `(require-all …)` or `(require-any …)` is that filter.
     pub fn signature(&self) -> String {
+        if let ("require-all" | "require-any", [], [only]) =
+            (self.name.as_str(), &*self.args, &*self.nested)
+        {
+            return only.signature();
+        }
         let mut out = String::new();
         out.push('(');
         out.push_str(&self.name);

@@ -161,7 +161,7 @@ impl fmt::Display for Name {
 }
 
 /// One operation or several: a `&'static str`, a [`Name`], or an array of
-/// either.
+/// either. For a list made at run time there is [`RuleHead::any`].
 pub trait Operations: sealed::Sealed {
     #[doc(hidden)]
     fn into_names(self) -> Vec<Name>;
@@ -521,6 +521,21 @@ pub struct RuleHead {
 }
 
 impl RuleHead {
+    /// Starts a rule for a list of operations that is made at run time.
+    /// `None` if there are none: a rule needs one.
+    ///
+    /// # Panics
+    ///
+    /// As [`Rule::allow`].
+    #[must_use]
+    pub fn any<T: Into<Name>>(
+        effect: Effect,
+        operations: impl IntoIterator<Item = T>,
+    ) -> Option<Self> {
+        let operations: Vec<Name> = operations.into_iter().map(Into::into).collect();
+        (!operations.is_empty()).then_some(Self { effect, operations })
+    }
+
     /// A rule for what `filter` matches.
     #[must_use]
     pub fn matching(self, filter: Filter) -> Rule {

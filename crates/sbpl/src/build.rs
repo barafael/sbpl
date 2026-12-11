@@ -12,9 +12,10 @@
 //! * **Broken text.** [`Rules::include`] takes existing SBPL only if it
 //!   parses.
 //!
-//! Nothing fails until the end: a value that cannot be written is reported
-//! by [`Rules::to_profile`], so no text comes out of a profile with one in
-//! it.
+//! There are two ways for something not to work. A list that turns out empty
+//! makes no rule, so it gives `None`. And a value or name that cannot be
+//! written is reported by [`Rules::to_profile`], so no text comes out of a
+//! profile with one in it.
 //!
 //! Rules are written in the order they are added. Which of two rules wins is
 //! only partly a matter of order: see [`crate::ops::precedence`].
@@ -46,13 +47,12 @@
 //! # Ok::<(), sbpl::build::WriteError>(())
 //! ```
 
-use alloc::borrow::Cow;
+pub use crate::ops::Effect;
 use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use core::fmt;
 
-use crate::ops::{quote, quote_regex, Effect, QuoteError};
+use crate::ops::{quote, quote_regex, QuoteError};
 use crate::syntax::{parse, Diagnostic, Severity};
 
 // ---------------------------------------------------------------------------
@@ -65,6 +65,12 @@ pub enum WriteError {
     /// A value that no literal can hold.
     #[error("{value:?} cannot be written in a profile")]
     Value { value: String, source: QuoteError },
+    /// A name with characters that names do not have.
+    #[error("a rule has an invalid name")]
+    Name {
+        #[from]
+        source: NameError,
+    },
     /// A path that is not UTF-8, shown with replacement characters.
     #[error("{value:?} is not UTF-8")]
     NotUtf8 { value: String },
@@ -91,12 +97,10 @@ pub struct IncludeError {
 
 /// The name of an operation, a filter or a modifier.
 ///
-/// Any name with the right characters is accepted; whether `sbpl` knows it is
-/// for the linter to say. A `&'static str` converts, and panics if it is not
-/// a name, as it is part of the program. Text from elsewhere goes through
-/// [`Name::new`].
+/// Any name with the right characters can be written; whether `sbpl` knows it
+/// is for the linter to say.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct Name(Cow<'static, str>);
+pub struct Name(String);
 
 /// Text that cannot be a [`Name`].
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
@@ -105,63 +109,36 @@ pub struct NameError {
     pub name: String,
 }
 
-const fn is_name(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if !(bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'-' | b'*' | b'_' | b'.')) {
-            return false;
-        }
-        i += 1;
-    }
-    !bytes.is_empty() && !bytes[0].is_ascii_digit() && bytes[0] != b'.'
-}
-
 impl Name {
-    pub fn new(name: &str) -> Result<Self, NameError> {
-        if is_name(name) {
-            Ok(Self(Cow::Owned(name.to_string())))
-        } else {
-            Err(NameError {
-                name: name.to_string(),
-            })
+    fn write(&self, out: &mut String) -> Result<(), NameError> {
+        let starts_well = self
+            .0
+            .starts_with(|c: char| !c.is_ascii_digit() && c != '.');
+        let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '*' | '_' | '.');
+        if !starts_well || !self.0.chars().all(is_name) {
+            return Err(NameError {
+                name: self.0.clone(),
+            });
         }
-    }
-
-    /// A name known when compiling.
-    ///
-    /// # Panics
-    ///
-    /// If `name` is not a name. In a `const` that is a compile error.
-    #[must_use]
-    pub const fn from_static(name: &'static str) -> Self {
-        assert!(is_name(name), "not an SBPL name");
-        Self(Cow::Borrowed(name))
-    }
-
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
+        out.push_str(&self.0);
+        Ok(())
     }
 }
 
-impl From<&'static str> for Name {
-    /// # Panics
-    ///
-    /// If `name` is not a name.
-    fn from(name: &'static str) -> Self {
-        Self::from_static(name)
+impl From<&str> for Name {
+    fn from(name: &str) -> Self {
+        Self(name.to_string())
     }
 }
 
-impl fmt::Display for Name {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+impl From<String> for Name {
+    fn from(name: String) -> Self {
+        Self(name)
     }
 }
 
-/// One operation or several: a `&'static str`, a [`Name`], or an array of
-/// either. For a list made at run time there is [`RuleHead::any`].
+/// One operation or several: a `&str`, a `String`, a [`Name`], or an array of
+/// one of them. For a list made at run time there is [`Rule::try_new`].
 pub trait Operations: sealed::Sealed {
     #[doc(hidden)]
     fn into_names(self) -> Vec<Name>;
@@ -169,7 +146,8 @@ pub trait Operations: sealed::Sealed {
 
 mod sealed {
     pub trait Sealed {}
-    impl Sealed for &'static str {}
+    impl Sealed for &str {}
+    impl Sealed for alloc::string::String {}
     impl Sealed for super::Name {}
     impl<T: Into<super::Name>, const N: usize> Sealed for [T; N] {}
 
@@ -183,7 +161,13 @@ mod sealed {
     impl<T: Text + ?Sized> Text for &T {}
 }
 
-impl Operations for &'static str {
+impl Operations for String {
+    fn into_names(self) -> Vec<Name> {
+        [self].into_names()
+    }
+}
+
+impl Operations for &str {
     fn into_names(self) -> Vec<Name> {
         [self].into_names()
     }
@@ -279,9 +263,7 @@ enum ArgKind {
     Regex(Value),
     Param(Value),
     Name(Name),
-    Decimal(u64),
-    Octal(u64),
-    Hex(u64),
+    Number(u64),
     Filter(Filter),
 }
 
@@ -309,19 +291,7 @@ impl Arg {
     /// `80`
     #[must_use]
     pub fn number(number: u64) -> Self {
-        Self(ArgKind::Decimal(number))
-    }
-
-    /// `#o4000`
-    #[must_use]
-    pub fn octal(number: u64) -> Self {
-        Self(ArgKind::Octal(number))
-    }
-
-    /// `#x80017472`
-    #[must_use]
-    pub fn hex(number: u64) -> Self {
-        Self(ArgKind::Hex(number))
+        Self(ArgKind::Number(number))
     }
 
     fn write(&self, out: &mut String) -> Result<(), WriteError> {
@@ -329,10 +299,8 @@ impl Arg {
             ArgKind::String(value) => value.quoted(quote)?,
             ArgKind::Regex(value) => value.quoted(quote_regex)?,
             ArgKind::Param(name) => alloc::format!("(param {})", name.quoted(quote)?),
-            ArgKind::Name(name) => name.to_string(),
-            ArgKind::Decimal(number) => number.to_string(),
-            ArgKind::Octal(number) => alloc::format!("#o{number:o}"),
-            ArgKind::Hex(number) => alloc::format!("#x{number:x}"),
+            ArgKind::Name(name) => return Ok(name.write(out)?),
+            ArgKind::Number(number) => number.to_string(),
             ArgKind::Filter(filter) => return filter.write(out),
         };
         out.push_str(&text);
@@ -402,48 +370,63 @@ impl Filter {
         Self::text("global-name", service)
     }
 
-    /// `(require-all …)`: what all of `filters` match. `None` if there are
-    /// none.
+    /// `(require-all …)`: what both filters match. To combine a list, reduce
+    /// it: an empty one gives `None`.
+    ///
+    /// ```
+    /// use sbpl::build::Filter;
+    ///
+    /// let paths = ["/a", "/b", "/c"].map(Filter::subpath);
+    /// let any = paths.into_iter().reduce(Filter::or).unwrap();
+    /// assert_eq!(any, r#"(require-any (subpath "/a") (subpath "/b") (subpath "/c"))"#);
+    /// ```
     #[must_use]
-    pub fn all(filters: impl IntoIterator<Item = Filter>) -> Option<Self> {
-        Self::combine("require-all", unique(filters))
+    pub fn and(self, other: Filter) -> Self {
+        self.combine("require-all", other)
     }
 
-    /// `(require-any …)`: what one of `filters` matches. `None` if there are
-    /// none.
+    /// `(require-any …)`: what one of the filters matches.
     #[must_use]
-    pub fn any(filters: impl IntoIterator<Item = Filter>) -> Option<Self> {
-        Self::combine("require-any", unique(filters))
+    pub fn or(self, other: Filter) -> Self {
+        self.combine("require-any", other)
     }
 
-    /// `(require-not filter)`: what `filter` does not match.
+    /// `(require-not …)`: what this filter does not match.
     // Named like its siblings and the form it writes; `!filter` would read worse.
     #[allow(clippy::should_implement_trait)]
     #[must_use]
-    pub fn not(filter: Filter) -> Self {
-        Self::new("require-not", [filter.into()])
+    pub fn not(self) -> Self {
+        Self::new("require-not", [self.into()])
     }
 
     /// What this filter matches and none of `exceptions` does. Without
     /// exceptions, that is this filter.
     #[must_use]
     pub fn except(self, exceptions: impl IntoIterator<Item = Filter>) -> Self {
-        let mut args: Vec<Arg> = unique(exceptions)
-            .into_iter()
-            .map(|exception| Self::not(exception).into())
-            .collect();
-        if args.is_empty() {
-            return self;
-        }
-        args.insert(0, self.into());
-        Self::new("require-all", args)
+        exceptions.into_iter().map(Self::not).fold(self, Self::and)
     }
 
-    fn combine(name: &'static str, mut filters: Vec<Filter>) -> Option<Self> {
-        if filters.len() < 2 {
-            return filters.pop();
+    /// One combinator of both filters, each once, without nesting another of
+    /// the same name.
+    fn combine(self, combinator: &'static str, other: Filter) -> Self {
+        let name = Name::from(combinator);
+        let mut args: Vec<Arg> = Vec::new();
+        for filter in [self, other] {
+            let parts = if filter.name == name {
+                filter.args
+            } else {
+                alloc::vec![filter.into()]
+            };
+            for part in parts {
+                if !args.contains(&part) {
+                    args.push(part);
+                }
+            }
         }
-        Some(Self::new(name, filters.into_iter().map(Arg::from)))
+        match args.as_slice() {
+            [Arg(ArgKind::Filter(only))] => only.clone(),
+            _ => Self { name, args },
+        }
     }
 
     /// This filter as SBPL.
@@ -455,7 +438,7 @@ impl Filter {
 
     fn write(&self, out: &mut String) -> Result<(), WriteError> {
         out.push('(');
-        out.push_str(self.name.as_str());
+        self.name.write(out)?;
         write_args(&self.args, out)
     }
 }
@@ -507,7 +490,7 @@ impl Modifier {
 
     fn write(&self, out: &mut String) -> Result<(), WriteError> {
         out.push_str("(with ");
-        out.push_str(self.name.as_str());
+        self.name.write(out)?;
         write_args(&self.args, out)
     }
 }
@@ -521,21 +504,6 @@ pub struct RuleHead {
 }
 
 impl RuleHead {
-    /// Starts a rule for a list of operations that is made at run time.
-    /// `None` if there are none: a rule needs one.
-    ///
-    /// # Panics
-    ///
-    /// As [`Rule::allow`].
-    #[must_use]
-    pub fn any<T: Into<Name>>(
-        effect: Effect,
-        operations: impl IntoIterator<Item = T>,
-    ) -> Option<Self> {
-        let operations: Vec<Name> = operations.into_iter().map(Into::into).collect();
-        (!operations.is_empty()).then_some(Self { effect, operations })
-    }
-
     /// A rule for what `filter` matches.
     #[must_use]
     pub fn matching(self, filter: Filter) -> Rule {
@@ -583,28 +551,16 @@ pub struct Rule {
 
 impl Rule {
     /// Starts an `allow` rule.
-    ///
-    /// # Panics
-    ///
-    /// If one of `operations` is a `&'static str` that is not a [`Name`].
     pub fn allow(operations: impl Operations) -> RuleHead {
         Self::new(Effect::Allow, operations)
     }
 
     /// Starts a `deny` rule.
-    ///
-    /// # Panics
-    ///
-    /// As [`Rule::allow`].
     pub fn deny(operations: impl Operations) -> RuleHead {
         Self::new(Effect::Deny, operations)
     }
 
     /// Starts a rule of the given effect.
-    ///
-    /// # Panics
-    ///
-    /// As [`Rule::allow`].
     // The head is where a rule starts; only it can finish one.
     #[allow(clippy::new_ret_no_self)]
     pub fn new(effect: Effect, operations: impl Operations) -> RuleHead {
@@ -612,6 +568,17 @@ impl Rule {
             effect,
             operations: operations.into_names(),
         }
+    }
+
+    /// Starts a rule for a list of operations that is made at run time.
+    /// `None` if there are none: a rule needs one.
+    #[must_use]
+    pub fn try_new<T: Into<Name>>(
+        effect: Effect,
+        operations: impl IntoIterator<Item = T>,
+    ) -> Option<RuleHead> {
+        let operations: Vec<Name> = operations.into_iter().map(Into::into).collect();
+        (!operations.is_empty()).then_some(RuleHead { effect, operations })
     }
 
     /// This rule with one more modifier.
@@ -636,7 +603,7 @@ impl Rule {
         out.push_str(self.effect.into());
         for operation in &self.operations {
             out.push(' ');
-            out.push_str(operation.as_str());
+            operation.write(&mut out)?;
         }
         for filter in &self.filters {
             out.push_str(gap);

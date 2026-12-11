@@ -1,6 +1,6 @@
-use sbpl::build::{Arg, Filter, Modifier, Name, Rule, RuleHead, Rules, WriteError};
+use sbpl::build::{Arg, Effect, Filter, Modifier, NameError, Rule, Rules, WriteError};
 use sbpl::lint::LintOptions;
-use sbpl::ops::{Effect, QuoteError};
+use sbpl::ops::QuoteError;
 use sbpl::DiagnosticCode;
 
 fn rules(rules: impl IntoIterator<Item = Rule>) -> Rules {
@@ -27,7 +27,7 @@ fn no_filters_is_no_rule() {
 
 #[test]
 fn operations_listed_at_run_time() {
-    let head = |operations: &[&'static str]| RuleHead::any(Effect::Allow, operations.to_vec());
+    let head = |operations: &[&str]| Rule::try_new(Effect::Allow, operations.to_vec());
     assert!(head(&[]).is_none());
     let rule = head(&["file-read*", "file-write*"]).unwrap();
     assert_eq!(
@@ -71,14 +71,6 @@ fn every_kind_of_argument() {
             "(fcntl-command 80 110)",
         ),
         (
-            Filter::new("file-mode", [Arg::octal(0o4000)]),
-            "(file-mode #o4000)",
-        ),
-        (
-            Filter::new("ioctl-command", [Arg::hex(0x8001_7472)]),
-            "(ioctl-command #x80017472)",
-        ),
-        (
             Filter::new("subpath", [Arg::param("HOME")]),
             r#"(subpath (param "HOME"))"#,
         ),
@@ -114,16 +106,24 @@ fn a_filter_equals_the_text_it_is_written_as_and_no_other() {
 #[test]
 fn combined_filters() {
     let (a, b) = (Filter::literal("/a"), Filter::literal("/b"));
-    assert_eq!(Filter::all([]), None);
-    assert_eq!(Filter::any([]), None);
-    assert_eq!(Filter::all([a.clone(), a.clone()]), Some(a.clone()));
+    assert_eq!(a.clone().and(a.clone()), a);
     assert_eq!(
-        Filter::all([a.clone(), b.clone()]).unwrap(),
+        a.clone().and(b.clone()),
         r#"(require-all (literal "/a") (literal "/b"))"#
     );
     assert_eq!(
-        Filter::any([b.clone(), a.clone()]).unwrap(),
+        b.clone().or(a.clone()),
         r#"(require-any (literal "/b") (literal "/a"))"#
+    );
+    // One combinator does not nest another like it, but it does the other.
+    let (c, d) = (Filter::literal("/c"), Filter::literal("/d"));
+    assert_eq!(
+        a.clone().or(b.clone()).or(c.clone().or(b.clone())),
+        r#"(require-any (literal "/a") (literal "/b") (literal "/c"))"#
+    );
+    assert_eq!(
+        a.clone().or(b.clone()).and(c.and(d)),
+        r#"(require-all (require-any (literal "/a") (literal "/b")) (literal "/c") (literal "/d"))"#
     );
     assert_eq!(a.clone().except([]), a);
     assert_eq!(
@@ -187,23 +187,58 @@ fn paths_are_text_if_they_are_utf8() {
 
 #[test]
 fn names_hold_no_syntax() {
+    let with = |name: &str| {
+        [
+            Rule::allow(name).unfiltered(),
+            Rule::allow(["signal", name]).unfiltered(),
+            Rule::allow("signal").matching(Filter::new(name, [])),
+            Rule::allow("signal").matching(Filter::new("target", [Arg::name(name)])),
+            Rule::allow("signal")
+                .unfiltered()
+                .with(Modifier::new(name, [])),
+        ]
+        .map(|rule| rule.to_sbpl())
+    };
     for name in ["file-read*", "mach-lookup", "SOCK_STREAM", "com.x", "*"] {
-        assert_eq!(Name::new(name).unwrap().as_str(), name);
+        for written in with(name) {
+            assert!(!sbpl::parse(&written.unwrap()).has_errors());
+        }
     }
     for name in [
-        "", "a b", "a)", "(a", "\"a\"", "#x", "1", ".a", "a;", "é", "a\n",
+        "",
+        "a b",
+        "a)",
+        "(a",
+        "\"a\"",
+        "#x",
+        "1",
+        ".a",
+        "a;",
+        "é",
+        "a\n",
+        "file-read* (with no-sandbox)",
     ] {
-        let error = Name::new(name).unwrap_err();
-        assert_eq!(error.name, name);
+        for written in with(name) {
+            let source = NameError {
+                name: name.to_string(),
+            };
+            assert_eq!(written, Err(WriteError::Name { source }));
+        }
     }
-    const NAME: Name = Name::from_static("file-read*");
-    assert_eq!(NAME, Name::from("file-read*"));
 }
 
 #[test]
-#[should_panic(expected = "not an SBPL name")]
-fn a_static_name_must_be_one() {
-    let _ = Rule::allow("file-read* (with no-sandbox)");
+fn operations_are_named_by_any_text() {
+    let names = ["file-read*".to_string(), "file-write*".to_string()];
+    assert_eq!(
+        Rule::deny(names.clone()).unfiltered(),
+        Rule::deny(["file-read*", "file-write*"]).unfiltered()
+    );
+    let [read, _] = names;
+    assert_eq!(
+        Rule::deny(read).unfiltered(),
+        Rule::deny("file-read*").unfiltered()
+    );
 }
 
 #[test]

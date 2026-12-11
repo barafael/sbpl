@@ -166,7 +166,7 @@ pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: &LintOptions) -> Ve
         }
     }
 
-    check_order(&analysis.rules, &mut out);
+    check_order(&analysis.rules, source, &mut out);
 
     // Corpus extraction markers are worth surfacing, but they are not syntax
     // errors: `[UNSUPPORTED]` survives in extracted profiles.
@@ -260,23 +260,34 @@ fn check_rule(rule: &Rule, out: &mut Vec<Diagnostic>) {
 
 /// Rules that look like they override an earlier one, but do not, because the
 /// earlier one names the operation more closely or is the one with filters.
-/// Says so only where both surely match some request.
-fn check_order(rules: &[Rule], out: &mut Vec<Diagnostic>) {
+/// Says so only where both surely match some request, and no rule that
+/// beats the earlier one makes up for it.
+fn check_order(rules: &[Rule], source: &str, out: &mut Vec<Diagnostic>) {
     for (index, later) in rules.iter().enumerate() {
         // `default` is there to be overridden.
         if later.default || later.effect == Effect::Delegate {
             continue;
         }
-        let winner = rules[..index].iter().find_map(|earlier| {
+        let winner = rules[..index].iter().enumerate().find_map(|(at, earlier)| {
             if earlier.effect == later.effect || earlier.effect == Effect::Delegate {
                 return None;
             }
-            // A closer name of the earlier rule, or the same name.
+            let lost = lost_filters(earlier, later)?;
             let operation = earlier.operations.iter().find(|operation| {
                 let strength = later.precedence(&operation.name);
-                strength.is_some() && earlier.precedence(&operation.name) > strength
+                let winning = earlier.precedence(&operation.name);
+                let makes_up = |(position, rule): (usize, &Rule)| {
+                    rule.effect == later.effect
+                        && (rule.precedence(&operation.name), position) > (winning, at)
+                        && (rule.filters.is_empty()
+                            || lost.iter().all(|lost| {
+                                let lost = lost.signature();
+                                rule.filters.iter().any(|f| f.signature() == lost)
+                            }))
+                };
+                strength.is_some() && winning > strength && !rules.iter().enumerate().any(makes_up)
             })?;
-            filters_overlap(&earlier.filters, &later.filters).then_some((earlier, operation))
+            Some((earlier, operation))
         });
         let Some((earlier, operation)) = winner else {
             continue;
@@ -290,7 +301,9 @@ fn check_order(rules: &[Rule], out: &mut Vec<Diagnostic>) {
             severity,
             DiagnosticCode::IneffectiveOrder,
             alloc::format!(
-                "the earlier `{earlier}` still decides `{}`: it {}",
+                "the `{}` rule on line {} still decides `{}`: it {}",
+                earlier.effect,
+                earlier.span.line_col(source).0,
                 operation.name,
                 if later.operations.iter().any(|op| op.name == operation.name) {
                     "has filters"
@@ -303,12 +316,21 @@ fn check_order(rules: &[Rule], out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// Whether some request surely passes both lists of filters.
-fn filters_overlap(a: &[Filter], b: &[Filter]) -> bool {
-    a.is_empty()
-        || b.is_empty()
-        || a.iter()
-            .any(|x| b.iter().any(|y| paths_overlap(x, y).unwrap_or(false)))
+/// What `later` surely has in common with `earlier`, as filters; `None` if
+/// that is nothing. Empty if it is everything.
+fn lost_filters<'a>(earlier: &'a Rule, later: &'a Rule) -> Option<Vec<&'a Filter>> {
+    if later.filters.is_empty() {
+        return Some(earlier.filters.iter().collect());
+    }
+    if earlier.filters.is_empty() {
+        return Some(later.filters.iter().collect());
+    }
+    let overlaps = |b: &&Filter| {
+        let mut earlier = earlier.filters.iter();
+        earlier.any(|a| paths_overlap(a, b).unwrap_or(false))
+    };
+    let lost: Vec<_> = later.filters.iter().filter(overlaps).collect();
+    (!lost.is_empty()).then_some(lost)
 }
 
 /// Whether two `literal` or `subpath` filters have a path in common.

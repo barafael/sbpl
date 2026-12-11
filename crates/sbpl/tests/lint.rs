@@ -416,6 +416,28 @@ fn rules_that_do_not_override_an_earlier_one_are_flagged() {
         ),
         ("(deny signal) (allow signal (target self))", None),
         ("(allow signal) (deny signal)", None),
+        // Or a third rule makes up for it, for all that was lost.
+        (
+            "(allow file-read-data) (deny file-read* (literal \"/a\")) (deny file-read-data (literal \"/a\"))",
+            None,
+        ),
+        (
+            "(allow signal (target self)) (deny signal) (deny signal (target self))",
+            None,
+        ),
+        (
+            "(allow file-read-data) (deny file-read-data) (deny file-read* (literal \"/a\"))",
+            None,
+        ),
+        (
+            "(deny file-read-data (literal \"/a\")) (allow file-read-data) (deny file-read* (literal \"/a\"))",
+            Some((Info, "the `deny` rule on line 1 still decides `file-read-data`: it has filters")),
+        ),
+        (
+            "(allow file-read-data) (deny file-read* (literal \"/a\") (literal \"/b\"))\
+             (deny file-read-data (literal \"/a\"))",
+            Some((Warning, data)),
+        ),
         // Rules with one effect, or about something else.
         ("(deny file-read-data) (deny file-read*)", None),
         ("(deny file-read-data) (deny file-write*)", None),

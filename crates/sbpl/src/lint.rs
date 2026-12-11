@@ -423,8 +423,8 @@ fn is_home_relative(text: &str) -> bool {
     })
 }
 
-fn check_length(string: &StringValue, quotes: usize, span: Span, out: &mut Vec<Diagnostic>) {
-    let len = string.raw.len().saturating_sub(quotes);
+fn check_length(string: &StringValue, span: Span, out: &mut Vec<Diagnostic>) {
+    let len = string.decoded.len();
     if len > MAX_LITERAL_LEN {
         out.push(Diagnostic::new(
             Severity::Warning,
@@ -440,7 +440,7 @@ fn check_length(string: &StringValue, quotes: usize, span: Span, out: &mut Vec<D
 fn check_value(value: &Value, out: &mut Vec<Diagnostic>) {
     match &value.kind {
         ValueKind::String(s) => {
-            check_length(s, 2, value.span, out);
+            check_length(s, value.span, out);
             if s.decoded.chars().any(|c| c.is_control()) {
                 out.push(Diagnostic::new(
                     Severity::Warning,
@@ -456,7 +456,7 @@ fn check_value(value: &Value, out: &mut Vec<Diagnostic>) {
             }
         }
         ValueKind::Quote { value, .. } => check_value(value, out),
-        ValueKind::Regex(s) => check_length(s, 3, value.span, out),
+        ValueKind::Regex(s) => check_length(s, value.span, out),
         ValueKind::Atom(_) | ValueKind::Other(_) => {}
     }
 }

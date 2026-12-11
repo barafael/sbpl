@@ -366,3 +366,20 @@ fn names_and_token_helpers() {
     assert_eq!(tokens.len(), 7);
     assert_eq!(tokens_to_string(source, &tokens), source);
 }
+
+/// Seatbelt ends a `#"…"` at the first quote, whatever comes before it.
+#[test]
+fn a_backslash_does_not_escape_a_quote_in_a_regex() {
+    let source = r##"(regex #"a\" #"b")"##;
+    let tree = sbpl::parse(source);
+    assert!(!tree.has_errors());
+    let regexes: Vec<_> = tree
+        .tokens()
+        .iter()
+        .filter(|token| token.kind == TokenKind::Regex)
+        .map(|token| token.text(source))
+        .collect();
+    assert_eq!(regexes, [r##"#"a\""##, r##"#"b""##]);
+
+    assert!(sbpl::parse(r##"(regex #"a\"b")"##).has_errors());
+}

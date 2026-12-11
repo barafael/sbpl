@@ -6,8 +6,7 @@ use sbpl::build;
 use sbpl::diff::{diff, Privilege, RuleDiff};
 use sbpl::format::{format, FormatOptions, Style};
 use sbpl::ops::{
-    analyze, decode_plain_body, decode_regex_body, escape_regex, quote, quote_regex, quoted_len,
-    Effect, QuoteError, ValueKind,
+    analyze, decode_plain_body, escape_regex, quote, quote_regex, Effect, QuoteError, ValueKind,
 };
 use sbpl::syntax::TokenKind;
 use sbpl_check::arb;
@@ -119,7 +118,6 @@ proptest! {
             }
             (got, want) => return Err(TestCaseError::fail(format!("{got:?} vs {want:?}"))),
         };
-        prop_assert_eq!(quoted.len() - 2, quoted_len(&text));
         prop_assert_eq!(&decode_plain_body(&quoted[1..quoted.len() - 1]), &text);
 
         let source = format!("(allow file-read* (literal {quoted}))");
@@ -146,8 +144,13 @@ proptest! {
         let tree = sbpl::parse(&quoted);
         prop_assert!(!tree.has_errors());
         prop_assert_eq!(tree.tokens().len(), 1);
-        prop_assert_eq!(tree.tokens()[0].kind, TokenKind::Regex);
-        let decoded = decode_regex_body(&quoted[2..quoted.len() - 1]);
+        if !pattern.contains('"') {
+            prop_assert_eq!(tree.tokens()[0].kind, TokenKind::Regex);
+            prop_assert_eq!(&quoted[2..quoted.len() - 1], pattern);
+            return Ok(());
+        }
+        prop_assert_eq!(tree.tokens()[0].kind, TokenKind::Str);
+        let decoded = decode_plain_body(&quoted[1..quoted.len() - 1]);
         // Escaping a quote is optional in a pattern, and dropped.
         prop_assert_eq!(quote_regex(&decoded), Ok(quoted));
     }

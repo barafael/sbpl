@@ -14,8 +14,8 @@ pub mod registry;
 pub use precedence::Precedence;
 pub use registry::{Family, FilterInfo, OperationInfo};
 pub use value::{
-    decode_plain_body, decode_regex_body, escape_regex, quote, quote_regex, quoted_len, QuoteError,
-    StringValue, Value, ValueKind, MAX_LITERAL_LEN,
+    decode_plain_body, escape_regex, quote, quote_regex, QuoteError, StringValue, Value, ValueKind,
+    MAX_LITERAL_LEN,
 };
 
 pub(crate) use value::loses_a_backslash;

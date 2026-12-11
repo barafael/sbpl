@@ -57,7 +57,7 @@ test("diff, probe, quote and decode answer like the page expects", () => {
   const quote = JSON.parse(wasm.quote('a "b" \\'));
   assert.equal(quote.string.text, '"a \\"b\\" \\\\"');
   assert.match(quote.regex.error, /lone backslash/);
-  assert.equal(wasm.decode('tab\\there \\"q\\"', false), 'tab\there "q"');
+  assert.equal(wasm.decode('tab\\there \\"q\\"'), 'tab\there "q"');
 });
 
 test("registry lists operations with families", () => {

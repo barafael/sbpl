@@ -113,14 +113,10 @@ pub fn quote(text: &str) -> Result<String, JsError> {
     json(&view::quote_view(text))
 }
 
-/// Decode the body of a string (`regex = false`) or regex literal.
+/// Decode the body of a string literal.
 #[wasm_bindgen]
-pub fn decode(body: &str, regex: bool) -> String {
-    if regex {
-        sbpl::ops::decode_regex_body(body)
-    } else {
-        sbpl::ops::decode_plain_body(body)
-    }
+pub fn decode(body: &str) -> String {
+    sbpl::ops::decode_plain_body(body)
 }
 
 /// Run fuzz cases `start..start + count` of campaign `seed`.

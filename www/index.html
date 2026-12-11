@@ -131,15 +131,14 @@
       </div>
 
       <div class="panel" role="tabpanel" data-panel="quote" hidden>
-        <p class="hint">Turn arbitrary text into an SBPL string or regex literal, and decode literal bodies back.</p>
+        <p class="hint">Turn arbitrary text into an SBPL string or regex literal, and decode string bodies back.</p>
         <label class="field block">Text
           <textarea id="quote-input" class="small" spellcheck="false">/Users/me/Library/Application Support/"Notes"</textarea>
         </label>
         <dl class="quote-out" id="quote-out"></dl>
-        <label class="field block">Literal body to decode
+        <label class="field block">String body to decode
           <input id="decode-input" value="tab\there \x41 \&quot;quoted\&quot;" spellcheck="false">
         </label>
-        <label class="check"><input type="checkbox" id="decode-regex"> regex literal (<code>#"…"</code>)</label>
         <pre class="output small" id="decode-out"></pre>
       </div>
 

@@ -1,7 +1,7 @@
 use sbpl::ops::registry::ArgKind;
 use sbpl::ops::{
-    analyze, decode_plain_body, decode_regex_body, escape_regex, quote, quote_regex, DynamicKind,
-    Effect, Family, QuoteError, ValueKind, MAX_LITERAL_LEN,
+    analyze, decode_plain_body, escape_regex, quote, quote_regex, DynamicKind, Effect, Family,
+    QuoteError, ValueKind, MAX_LITERAL_LEN,
 };
 
 const PROFILE: &str = r#"
@@ -148,21 +148,23 @@ fn quoting_refuses_literals_that_libsandbox_would() {
     let expected = Err(QuoteError::TooLong {
         len: MAX_LITERAL_LEN + 1,
     });
-    // Escapes count.
-    let over = fits[..MAX_LITERAL_LEN - 1].to_string() + "\"";
-    assert_eq!(over.len(), MAX_LITERAL_LEN);
-    assert_eq!(quote(&over), expected);
-    assert_eq!(quote_regex(&over), expected);
+    // Escapes do not count.
+    let quotes = "\"".repeat(MAX_LITERAL_LEN);
+    assert!(quote(&quotes).is_ok() && quote_regex(&quotes).is_ok());
+    for over in [fits + "a", quotes + "\""] {
+        assert_eq!(quote(&over), expected);
+        assert_eq!(quote_regex(&over), expected);
+    }
 }
 
 #[test]
-fn regex_quoting_keeps_backslashes_and_escapes_quotes_once() {
+fn regex_quoting_keeps_backslashes_and_finds_room_for_quotes() {
     for (pattern, quoted) in [
         (r"^/a\.b$", r##"#"^/a\.b$""##),
         (r"^/x\\$", r##"#"^/x\\$""##),
-        (r#"a"b"#, r##"#"a\"b""##),
-        (r#"a\"b"#, r##"#"a\"b""##),
-        (r#"a\\"b"#, r##"#"a\\\"b""##),
+        (r#"a"b"#, r#""a\"b""#),
+        (r#"a\"b"#, r#""a\"b""#),
+        (r#"a\\"b\."#, r#""a\\\\\"b\\.""#),
     ] {
         assert_eq!(quote_regex(pattern).as_deref(), Ok(quoted), "{pattern}");
         assert!(!sbpl::parse(quoted).has_errors(), "{pattern}");
@@ -175,12 +177,7 @@ fn regex_quoting_keeps_backslashes_and_escapes_quotes_once() {
 }
 
 #[test]
-fn regex_decoding_keeps_patterns_apart() {
-    assert_eq!(decode_regex_body(r"^/x\\$"), r"^/x\\$");
-    assert_eq!(decode_regex_body(r"^/x\$"), r"^/x\$");
-    assert_eq!(decode_regex_body(r#"a\"b\\\"c"#), r#"a"b\\"c"#);
-    assert_eq!(decode_regex_body(r"lone\"), r"lone\");
-
+fn regex_signatures_keep_patterns_apart() {
     let signature = |literal: &str| {
         let tree = sbpl::parse(literal);
         analyze(&tree).rules[0].signature()
@@ -282,14 +279,13 @@ fn nested_dynamics_in_fixture_profile_have_no_duplicates() {
 #[test]
 fn hex_escapes_decode_with_optional_terminator() {
     assert_eq!(decode_plain_body("\\x41"), "A");
-    assert_eq!(decode_plain_body("\\x41;"), "A");
-    assert_eq!(decode_plain_body("\\x41;;"), "A;");
+    assert_eq!(decode_plain_body("\\x41;"), "A;");
+    assert_eq!(decode_plain_body("\\x41;;"), "A;;");
     assert_eq!(decode_plain_body("\\x7f"), "\u{7f}");
     assert_eq!(decode_plain_body("\\x4"), "x4");
     assert_eq!(decode_plain_body("\\x"), "x");
     assert_eq!(decode_plain_body("\\xg1"), "xg1");
     assert_eq!(decode_plain_body("\\x4é"), "x4é");
-    assert_eq!(decode_regex_body("\\x41"), "\\x41");
 }
 
 /// `#;` comments out the next datum; the analysis must not see it.

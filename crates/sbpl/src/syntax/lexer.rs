@@ -212,7 +212,8 @@ impl<'a> Lexer<'a> {
         let mut terminated = false;
         while self.pos < self.bytes.len() {
             match self.bytes[self.pos] {
-                b'\\' => {
+                // A regex literal has no escapes: the first `"` ends it.
+                b'\\' if !regex => {
                     self.pos += 1;
                     if self.pos < self.bytes.len() {
                         // Advance one byte. Escapes are ASCII; multi-byte

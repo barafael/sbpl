@@ -123,7 +123,8 @@ pub(crate) fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
                     .unwrap_or(raw)
             };
             let decoded = if is_regex {
-                decode_regex_body(body)
+                // Backslashes are regex syntax; nothing is an escape.
+                body.into()
             } else {
                 decode_plain_body(body)
             };
@@ -189,8 +190,8 @@ pub(crate) fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
 
 /// Decode the body of a plain SBPL string.
 ///
-/// Recognised escapes are `\\`, `\"`, `\n`, `\t`, `\r`, `\0` and `\xNN[;]`
-/// (exactly two hex digits, optional `;` terminator). A `\x` without two hex
+/// Recognised escapes are `\\`, `\"`, `\n`, `\t`, `\r`, `\0` and `\xNN`
+/// (exactly two hex digits). A `\x` without two hex
 /// digits decodes as a literal `x`. Unknown escapes keep the escaped
 /// character; SBPL inherits Scheme's permissive behaviour here.
 pub fn decode_plain_body(body: &str) -> String {
@@ -208,9 +209,9 @@ pub fn decode_plain_body(body: &str) -> String {
             Some('r') => out.push('\r'),
             Some('0') => out.push('\0'),
             Some('x') => match hex_escape(chars.as_str()) {
-                Some((ch, consumed)) => {
+                Some(ch) => {
                     out.push(ch);
-                    chars = chars.as_str()[consumed..].chars();
+                    chars = chars.as_str()[2..].chars();
                 }
                 // Fewer than two hex digits: keep `x` and let the
                 // following characters decode as plain text.
@@ -239,49 +240,21 @@ pub(crate) fn loses_a_backslash(body: &str) -> bool {
     false
 }
 
-/// Decode the body of a `#"…"` regex literal into its pattern.
-///
-/// A backslash and the character after it are regex syntax and are kept, so
-/// `\\` (a backslash) and `\$` (a dollar sign) stay different patterns. Only
-/// `\"` is unescaped.
-pub fn decode_regex_body(body: &str) -> String {
-    let mut out = String::with_capacity(body.len());
-    let mut chars = body.chars();
-    while let Some(ch) = chars.next() {
-        if ch == '\\' {
-            match chars.next() {
-                Some('"') => out.push('"'),
-                next => {
-                    out.push('\\');
-                    out.extend(next);
-                }
-            }
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-/// Parse the `NN[;]` tail of a `\xNN` escape: exactly two hex digits and an
-/// optional `;`. Returns the character and the number of bytes consumed.
-fn hex_escape(rest: &str) -> Option<(char, usize)> {
+/// The character that the `NN` of a `\xNN` escape stands for, if `rest` starts
+/// with two hex digits.
+fn hex_escape(rest: &str) -> Option<char> {
     let digits = rest.get(..2)?;
     if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    let value = u32::from_str_radix(digits, 16).ok()?;
-    let ch = char::from_u32(value)?;
-    let consumed = if rest[2..].starts_with(';') { 3 } else { 2 };
-    Some((ch, consumed))
+    char::from_u32(u32::from_str_radix(digits, 16).ok()?)
 }
 
-/// The longest string literal [`quote`] and [`quote_regex`] write, in bytes
-/// between the quotes.
+/// The longest text a literal may hold, in bytes. Escapes do not count: it
+/// is the text they stand for.
 ///
-/// `libsandbox` rejects the whole profile when one literal is longer. Two
-/// projects that measured it put the limit at 1023 and 1025; this is the
-/// lower.
+/// `libsandbox` rejects the whole profile when one literal is longer, as
+/// measured on macOS 15 and 26.
 pub const MAX_LITERAL_LEN: usize = 1023;
 
 /// Why a value cannot be written as an SBPL literal.
@@ -292,7 +265,7 @@ pub enum QuoteError {
     /// and a wrong guess names a different path without any error.
     #[error("control character U+{:04X} at byte {offset}", u32::from(*character))]
     ControlCharacter { offset: usize, character: char },
-    /// The literal would be longer than [`MAX_LITERAL_LEN`].
+    /// The text is longer than [`MAX_LITERAL_LEN`].
     #[error("literal of {len} bytes is over the limit of {MAX_LITERAL_LEN}")]
     TooLong { len: usize },
     /// A pattern ending in a lone backslash would escape its closing quote.
@@ -307,42 +280,57 @@ fn refuse_control_characters(text: &str) -> Result<(), QuoteError> {
     }
 }
 
-fn refuse_long(literal: String, quotes: usize) -> Result<String, QuoteError> {
-    let len = literal.len() - quotes;
-    if len > MAX_LITERAL_LEN {
-        Err(QuoteError::TooLong { len })
-    } else {
-        Ok(literal)
+fn refuse_long(text: &str) -> Result<(), QuoteError> {
+    match text.len() {
+        0..=MAX_LITERAL_LEN => Ok(()),
+        len => Err(QuoteError::TooLong { len }),
     }
 }
 
 /// `text` as a string literal: `"…"`, with `\` and `"` escaped.
 ///
-/// Text with a control character (C0, DEL or C1) is refused, and so is a
-/// literal over [`MAX_LITERAL_LEN`].
+/// Text with a control character (C0, DEL or C1) is refused, and so is text
+/// over [`MAX_LITERAL_LEN`].
 pub fn quote(text: &str) -> Result<String, QuoteError> {
     refuse_control_characters(text)?;
-    refuse_long(display_string(text), 2)
+    refuse_long(text)?;
+    Ok(display_string(text))
 }
 
-/// `pattern` as a regex literal: `#"…"`.
+/// `pattern` as a literal for a regex filter: `#"…"`, where backslashes are
+/// regex syntax and stay as they are.
 ///
-/// Backslashes are regex syntax and are written as they are; a `"` that is
-/// not escaped yet is escaped. The same texts are refused as by [`quote`],
-/// and so is a pattern that ends in a lone backslash.
+/// Nothing can be escaped in there, not even a `"`, so a pattern with one
+/// becomes a plain string instead: `"…"`, with `\` and `"` escaped. Regex
+/// filters take either. A backslash that already escapes a `"` is dropped.
+///
+/// The same texts are refused as by [`quote`], and so is a pattern that ends
+/// in a lone backslash.
 pub fn quote_regex(pattern: &str) -> Result<String, QuoteError> {
     refuse_control_characters(pattern)?;
     let trailing = pattern.len() - pattern.trim_end_matches('\\').len();
     if trailing % 2 == 1 {
         return Err(QuoteError::TrailingBackslash);
     }
-    refuse_long(display_regex(pattern), 3)
-}
-
-/// How many bytes `text` takes between the quotes of the literal that
-/// [`quote`] writes, to compare with [`MAX_LITERAL_LEN`].
-pub fn quoted_len(text: &str) -> usize {
-    text.len() + text.matches(['"', '\\']).count()
+    if !pattern.contains('"') {
+        refuse_long(pattern)?;
+        return Ok(alloc::format!("#\"{pattern}\""));
+    }
+    let mut plain = String::with_capacity(pattern.len());
+    let mut chars = pattern.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' => match chars.next() {
+                Some('"') => plain.push('"'),
+                next => {
+                    plain.push('\\');
+                    plain.extend(next);
+                }
+            },
+            ch => plain.push(ch),
+        }
+    }
+    quote(&plain)
 }
 
 /// `text` with every regex metacharacter escaped, so that inside a pattern it
@@ -376,7 +364,7 @@ pub(crate) fn display_string(text: &str) -> String {
             '\t' => out.push_str("\\t"),
             '\0' => out.push_str("\\0"),
             c if c.is_ascii_control() => {
-                let _ = write!(out, "\\x{:02x};", c as u32);
+                let _ = write!(out, "\\x{:02x}", c as u32);
             }
             c => out.push(c),
         }
@@ -387,22 +375,9 @@ pub(crate) fn display_string(text: &str) -> String {
 
 /// A regex literal for showing any pattern; see [`display_string`].
 pub(crate) fn display_regex(pattern: &str) -> String {
-    let mut out = String::with_capacity(pattern.len() + 3);
-    out.push_str("#\"");
-    let mut chars = pattern.chars();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '\\' => {
-                out.push('\\');
-                out.push(chars.next().unwrap_or('\\'));
-            }
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
+    let shown = pattern
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+        .replace('\t', "\\t");
+    alloc::format!("#\"{shown}\"")
 }

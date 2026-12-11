@@ -423,7 +423,7 @@ function renderQuote() {
       row("as verbatim text in a pattern", view.verbatim),
     ].join("");
   }
-  $("decode-out").textContent = JSON.stringify(wasm.decode($("decode-input").value, $("decode-regex").checked));
+  $("decode-out").textContent = JSON.stringify(wasm.decode($("decode-input").value));
 }
 
 function renderRegistry() {
@@ -675,7 +675,6 @@ function wire() {
 
   $("quote-input").addEventListener("input", renderQuote);
   $("decode-input").addEventListener("input", renderQuote);
-  $("decode-regex").addEventListener("change", renderQuote);
 
   $("registry-search").addEventListener("input", debounce(renderRegistry, 100));
   $("registry").addEventListener("click", (event) => {

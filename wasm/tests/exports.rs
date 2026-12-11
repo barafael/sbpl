@@ -275,8 +275,8 @@ fn quote_view_shows_literals_or_why_not() {
 
     let json = serde_json::to_value(view::quote_view(r#"say "hi" \."#)).unwrap();
     assert_eq!(json["string"]["text"], r#""say \"hi\" \\.""#);
-    assert_eq!(json["regex"]["text"], r##"#"say \"hi\" \.""##);
-    assert_eq!(json["verbatim"]["text"], r##"#"say \"hi\" \\\.""##);
+    assert_eq!(json["regex"]["text"], r#""say \"hi\" \\.""#);
+    assert_eq!(json["verbatim"]["text"], r#""say \"hi\" \\\\\\.""#);
     assert_eq!(json["string"]["error"], Value::Null);
 }
 

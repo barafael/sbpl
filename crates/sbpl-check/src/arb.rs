@@ -29,9 +29,9 @@ fn string_literal(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// Any text as a regex literal that matches it, mostly.
-fn regex_literal(text: &str) -> String {
-    format!("#{}", string_literal(text))
+/// Any pattern as a regex literal, without the quotes it cannot hold.
+fn regex_literal(pattern: &str) -> String {
+    format!("#\"{}\"", pattern.replace('"', ""))
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]

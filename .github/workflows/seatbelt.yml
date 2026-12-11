@@ -1,0 +1,25 @@
+name: seatbelt
+
+# Asks real Seatbelts which rule wins. See scripts/seatbelt-order.sh.
+on:
+  push:
+    branches: [seatbelt-order]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  order:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ask Seatbelt
+        run: |
+          set -o pipefail
+          scripts/seatbelt-order.sh | tee -a "$GITHUB_STEP_SUMMARY"

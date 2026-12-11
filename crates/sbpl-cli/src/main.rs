@@ -173,6 +173,14 @@ enum BatchMode {
     Analyze,
 }
 
+/// The formats of `--json` and `batch`.
+mod schema {
+    pub const PARSE: &str = "sbpl.parse/1";
+    pub const ANALYZE: &str = "sbpl.analyze/1";
+    pub const LINT: &str = "sbpl.lint/1";
+    pub const DIFF: &str = "sbpl.diff/1";
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match run(cli.command) {
@@ -211,7 +219,7 @@ fn parse_command(args: ParseArgs) -> Result<u8, CliError> {
             status = 1;
         }
         if args.tokens {
-            print!("{}", sbpl::syntax::token_dump(&source));
+            print!("{}", token_dump(&tree));
         } else if args.sexp {
             print!("{}", sexp_dump(&tree, &tree.root));
             println!();
@@ -232,7 +240,7 @@ fn parse_command(args: ParseArgs) -> Result<u8, CliError> {
 
     if args.json {
         let out = json!({
-            "schema": sbpl::schema::PARSE,
+            "schema": schema::PARSE,
             "version": sbpl::VERSION,
             "files": envelope,
         });
@@ -251,6 +259,20 @@ fn parse_json(path: &Path, source: &str, tree: &SyntaxTree) -> Json {
         "tokens": tree.tokens().len(),
         "diagnostics": diagnostics_json(source, &tree.diagnostics),
     })
+}
+
+fn token_dump(tree: &SyntaxTree) -> String {
+    tree.tokens()
+        .iter()
+        .map(|token| {
+            let Span { start, end } = token.span;
+            format!(
+                "{}\t{start}\t{end}\t{}\n",
+                token.kind,
+                token.text(tree.source())
+            )
+        })
+        .collect()
 }
 
 fn sexp_dump(tree: &SyntaxTree, node: &SyntaxNode) -> String {
@@ -303,7 +325,7 @@ fn fmt_command(args: FmtArgs) -> Result<u8, CliError> {
     for file in &files {
         let source = read_input(file)?;
         let tree = sbpl::parse(&source);
-        let formatted = format(&tree, options);
+        let formatted = format(&tree, &options);
         if args.check {
             if formatted != source {
                 eprintln!("{}: not formatted", display_path(file));
@@ -362,7 +384,7 @@ fn lint_command(args: LintArgs) -> Result<u8, CliError> {
         println!(
             "{}",
             json!({
-                "schema": sbpl::schema::LINT,
+                "schema": schema::LINT,
                 "version": sbpl::VERSION,
                 "files": envelope,
             })
@@ -489,7 +511,7 @@ fn diff_command(args: DiffArgs) -> Result<u8, CliError> {
         println!(
             "{}",
             json!({
-                "schema": sbpl::schema::DIFF,
+                "schema": schema::DIFF,
                 "version": sbpl::VERSION,
                 "old": display_path(&args.old),
                 "new": display_path(&args.new),
@@ -586,10 +608,10 @@ fn explain_command(args: ExplainArgs) -> Result<u8, CliError> {
         println!(
             "{}",
             json!({
-                "schema": sbpl::schema::ANALYZE,
+                "schema": schema::ANALYZE,
                 "version": sbpl::VERSION,
                 "path": display_path(&args.file),
-                "sbpl_version": analysis.version.as_ref().map(|v| v.value.as_str()),
+                "sbpl_version": analysis.versions.first().map(|v| v.value.as_str()),
                 "complete": analysis.complete(),
                 "rules": analysis.rules.len(),
                 "allow": analysis.rules_with_effect(Effect::Allow).count(),
@@ -618,8 +640,8 @@ fn explain_command(args: ExplainArgs) -> Result<u8, CliError> {
         println!(
             "version:    {}",
             analysis
-                .version
-                .as_ref()
+                .versions
+                .first()
                 .map(|v| v.value.as_str())
                 .unwrap_or("(none)")
         );
@@ -703,7 +725,7 @@ fn batch_command(args: BatchArgs) -> Result<u8, CliError> {
         let analysis = ops::analyze(&tree);
         let record = match args.mode {
             BatchMode::Parse => json!({
-                "schema": sbpl::schema::PARSE,
+                "schema": schema::PARSE,
                 "path": line,
                 "ok": !tree.has_errors(),
                 "bytes": source.len(),
@@ -720,7 +742,7 @@ fn batch_command(args: BatchArgs) -> Result<u8, CliError> {
                     status = 1;
                 }
                 json!({
-                    "schema": sbpl::schema::LINT,
+                    "schema": schema::LINT,
                     "path": line,
                     "complete": analysis.complete(),
                     "diagnostics": diagnostics_json(&source, &diagnostics),
@@ -728,9 +750,9 @@ fn batch_command(args: BatchArgs) -> Result<u8, CliError> {
             }
             BatchMode::Analyze => {
                 json!({
-                    "schema": sbpl::schema::ANALYZE,
+                    "schema": schema::ANALYZE,
                     "path": line,
-                    "version": analysis.version.as_ref().map(|v| v.value.as_str()),
+                    "version": analysis.versions.first().map(|v| v.value.as_str()),
                     "complete": analysis.complete(),
                     "rules": analysis.rules.len(),
                     "allow": analysis.rules_with_effect(Effect::Allow).count(),

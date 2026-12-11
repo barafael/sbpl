@@ -219,8 +219,8 @@ fn datums_skip_datum_comments() {
 }
 
 fn token_texts(source: &str) -> Vec<(TokenKind, &str)> {
-    sbpl::syntax::lex(source)
-        .tokens
+    sbpl::parse(source)
+        .tokens()
         .iter()
         .filter(|t| t.kind != TokenKind::Whitespace)
         .map(|t| (t.kind, t.text(source)))
@@ -265,7 +265,7 @@ fn token_boundaries() {
     ];
     for (source, expected) in cases {
         assert_eq!(token_texts(source), *expected, "{source}");
-        let end = sbpl::syntax::lex(source).tokens.last().unwrap().span.end;
+        let end = sbpl::parse(source).tokens().last().unwrap().span.end;
         assert_eq!(end, source.len(), "{source}");
     }
 }
@@ -325,8 +325,8 @@ fn deep_nesting_is_reported_rather_than_crashing() {
                 style,
                 ..Default::default()
             };
-            let once = sbpl::format::format(&tree, options);
-            let twice = sbpl::format::format(&sbpl::parse(&once), options);
+            let once = sbpl::format::format(&tree, &options);
+            let twice = sbpl::format::format(&sbpl::parse(&once), &options);
             assert!(once == twice, "{prefix} {style:?}");
         }
     }
@@ -357,14 +357,10 @@ fn spans_and_diagnostics_locate_themselves() {
 
 #[test]
 fn names_and_token_helpers() {
-    use sbpl::syntax::{describe_token, tokenize, tokens_to_string, Delimiter};
+    use sbpl::syntax::Delimiter;
     assert_eq!(Delimiter::Paren.as_str(), "paren");
     assert_eq!(Delimiter::Bracket.as_str(), "bracket");
-    assert_eq!(describe_token(TokenKind::OpenParen), "open-paren");
-    let source = "(a \"b\") ; c";
-    let tokens = tokenize(source);
-    assert_eq!(tokens.len(), 7);
-    assert_eq!(tokens_to_string(source, &tokens), source);
+    assert_eq!(TokenKind::OpenParen.as_str(), "open-paren");
 }
 
 /// Seatbelt ends a `#"…"` at the first quote, whatever comes before it.

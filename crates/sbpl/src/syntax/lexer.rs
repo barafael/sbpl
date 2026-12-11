@@ -4,7 +4,6 @@
 //! and comments. That is what makes the byte-for-byte round-trip independent of
 //! the parser: printing a tree is printing its token stream.
 
-use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::span::{Diagnostic, DiagnosticCode, Severity, Span};
@@ -84,13 +83,13 @@ impl Token {
 
 /// Result of lexing: a complete token stream plus non-fatal diagnostics.
 #[derive(Clone, Debug)]
-pub struct Lexed {
+pub(super) struct Lexed {
     pub tokens: Vec<Token>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
 /// Lex an entire source string. Never panics and always consumes every byte.
-pub fn lex(source: &str) -> Lexed {
+pub(super) fn lex(source: &str) -> Lexed {
     Lexer::new(source).run()
 }
 
@@ -411,18 +410,4 @@ fn is_atom_delim(b: u8) -> bool {
             b,
             b'(' | b')' | b'[' | b']' | b'"' | b';' | b'\'' | b'`' | b','
         )
-}
-
-/// Convenience: tokenize and return only the tokens.
-pub fn tokenize(source: &str) -> Vec<Token> {
-    lex(source).tokens
-}
-
-/// Reconstruct text from a token slice; used by tests and `--tokens`.
-pub fn tokens_to_string(source: &str, tokens: &[Token]) -> String {
-    let mut out = String::new();
-    for t in tokens {
-        out.push_str(t.text(source));
-    }
-    out
 }

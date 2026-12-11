@@ -165,7 +165,6 @@ fn moving_a_rule_past_one_with_another_effect_is_a_change() {
     let result = compare(first, last);
     assert!(!result.is_empty());
     assert_eq!(result.unchanged, 4);
-    assert_eq!(result.total_changes(), 2);
     assert_eq!(result.reordered.len(), 2);
     assert!(result
         .reordered
@@ -263,7 +262,6 @@ fn every_kind_of_change_is_counted() {
         result.reordered.len(),
     );
     assert_eq!(counts, (2, 1, 1, 1));
-    assert_eq!(result.total_changes(), 5);
     assert_eq!(result.removed[0].signature.to_string(), "(allow signal)");
 }
 

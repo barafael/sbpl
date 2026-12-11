@@ -147,7 +147,7 @@ pub fn document(source: &str, include_info: bool) -> DocumentView {
         },
         lossless: tree.to_string() == source,
         complete: analysis.complete(),
-        version: analysis.version.as_ref().map(|v| v.value.clone()),
+        version: analysis.versions.first().map(|v| v.value.clone()),
         tokens: tree
             .tokens()
             .iter()
@@ -298,9 +298,9 @@ pub struct FormatView {
 
 pub fn format_view(source: &str, options: FormatOptions) -> FormatView {
     let tree = sbpl::parse(source);
-    let output = format(&tree, options);
+    let output = format(&tree, &options);
     let reparsed = sbpl::parse(&output);
-    let again = format(&reparsed, options);
+    let again = format(&reparsed, &options);
     FormatView {
         changed: output != source,
         idempotent: again == output,

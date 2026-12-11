@@ -8,7 +8,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use super::lexer::{Token, TokenKind};
+use super::lexer::Token;
 use super::span::Span;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, IntoStaticStr, Display, EnumString)]
@@ -218,11 +218,6 @@ impl SyntaxTree {
     pub fn has_errors(&self) -> bool {
         self.errors().next().is_some()
     }
-}
-
-/// Token-level view used by `sbpl parse --tokens`.
-pub fn describe_token(kind: TokenKind) -> &'static str {
-    kind.as_str()
 }
 
 /// Writes the concatenated text of every token. Because the token stream

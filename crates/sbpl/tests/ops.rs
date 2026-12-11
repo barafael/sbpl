@@ -45,7 +45,7 @@ fn extracts_rules_operations_filters_and_modifiers() {
     let delegate = &analysis.rules[4];
     assert_eq!(delegate.effect, Effect::Delegate);
 
-    assert_eq!(analysis.version.as_ref().unwrap().value, "1");
+    assert_eq!(analysis.versions[0].value, "1");
     assert!(analysis
         .dynamics
         .iter()
@@ -304,7 +304,7 @@ fn datum_comments_are_not_rule_parts() {
     assert!(rule.modifiers.is_empty());
     assert_eq!(rule.signature(), "allow file-read* (subpath \"/a\")");
     assert_eq!(
-        analysis.version.as_ref().map(|v| v.value.as_str()),
+        analysis.versions.first().map(|v| v.value.as_str()),
         Some("1")
     );
 }
@@ -327,9 +327,6 @@ fn dynamic_constructs_are_recognised_by_head() {
         let analysis = analyze(&sbpl::parse(&format!("({head} x)")));
         let kinds: Vec<_> = analysis.dynamics.iter().map(|d| d.kind).collect();
         assert_eq!(kinds, [kind], "{head}");
-        assert_eq!(analysis.dynamic_of(kind).count(), 1);
-        let other = if kind == K::Import { K::Let } else { K::Import };
-        assert_eq!(analysis.dynamic_of(other).count(), 0);
     }
 }
 
@@ -362,9 +359,8 @@ fn signatures_render_every_kind_of_value() {
         [Some("a\"b"), Some("x.y"), Some("atom"), None, None]
     );
     assert_eq!(args.iter().filter(|a| a.is_regex()).count(), 1);
-    assert_eq!(args.iter().filter(|a| a.is_plain_string()).count(), 1);
     assert_eq!(
-        sbpl::ops::render_rule(rule).split(" (foo").next(),
+        rule.to_string().split(" (foo").next(),
         Some("(allow sysctl-read signal signal")
     );
 }

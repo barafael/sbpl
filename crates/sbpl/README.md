@@ -18,12 +18,12 @@ for diagnostic in &tree.diagnostics {
 let analysis = ops::analyze(&tree);
 println!("{} rules, complete = {}", analysis.rules.len(), analysis.complete());
 for rule in &analysis.rules {
-    println!("{}", ops::render_rule(rule));
+    println!("{rule}");
 }
 
 // 3. Syntax errors and lints, then format.
 let diagnostics = check(&source, &LintOptions::default());
-let canonical = format(&tree, FormatOptions { style: Style::Canonical, indent: 2, width: 100 });
+let canonical = format(&tree, &FormatOptions { style: Style::Canonical, indent: 2, width: 100 });
 
 // 4. Literals for a profile of your own.
 let path = ops::quote(r#"/Users/me/"Notes""#)?;

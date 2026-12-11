@@ -46,8 +46,8 @@ fn corpus_lite_roundtrips_and_formats_idempotently() {
         let tree = sbpl::parse(&source);
         assert_eq!(tree.to_string(), source, "{path:?}");
 
-        let first = format(&tree, options);
-        let second = format(&sbpl::parse(&first), options);
+        let first = format(&tree, &options);
+        let second = format(&sbpl::parse(&first), &options);
         assert_eq!(first, second, "canonical fmt not idempotent: {path:?}");
         assert_eq!(
             rule_signatures(&source),
@@ -105,8 +105,8 @@ fn full_corpus_when_configured() {
         };
         let tree = sbpl::parse(&source);
         assert_eq!(tree.to_string(), source, "{path:?}");
-        let canonical = format(&tree, options);
-        let again = format(&sbpl::parse(&canonical), options);
+        let canonical = format(&tree, &options);
+        let again = format(&sbpl::parse(&canonical), &options);
         assert_eq!(again, canonical, "fmt not idempotent: {path:?}");
         for diagnostic in &tree.diagnostics {
             *counts.entry(diagnostic.code.as_str()).or_default() += 1;

@@ -23,7 +23,7 @@ pub(crate) use value::loses_a_backslash;
 use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use core::fmt::Write as _;
+use core::fmt;
 
 use crate::syntax::{Diagnostic, DiagnosticCode, NodeKind, Severity, Span, SyntaxNode, SyntaxTree};
 
@@ -130,6 +130,27 @@ pub struct Rule {
     pub span: Span,
 }
 
+/// As written, but for the layout and for how values are spelled. For
+/// comparing rules there is [`Rule::signature`].
+impl fmt::Display for Rule {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "({}", self.effect)?;
+        if self.default {
+            f.write_str(" default")?;
+        }
+        for op in &self.operations {
+            write!(f, " {}", op.name)?;
+        }
+        for filter in &self.filters {
+            write!(f, " {}", filter.signature())?;
+        }
+        for modifier in &self.modifiers {
+            write!(f, " (with {})", modifier.signature())?;
+        }
+        f.write_str(")")
+    }
+}
+
 impl Rule {
     /// Canonical, order-insensitive signature. A rule covers each of its
     /// operations, and its filters are alternatives, so neither order changes
@@ -222,7 +243,6 @@ pub struct Version {
 /// Result of analysing a profile's operation layer.
 #[derive(Clone, Debug)]
 pub struct Analysis {
-    pub version: Option<Version>,
     pub versions: Vec<Version>,
     pub rules: Vec<Rule>,
     pub dynamics: Vec<Dynamic>,
@@ -232,7 +252,6 @@ pub struct Analysis {
 impl Analysis {
     fn new() -> Self {
         Self {
-            version: None,
             versions: Vec::new(),
             rules: Vec::new(),
             dynamics: Vec::new(),
@@ -260,10 +279,6 @@ impl Analysis {
         self.rules
             .iter()
             .flat_map(|r| r.operations.iter().map(|o| o.name.as_str()))
-    }
-
-    pub fn dynamic_of(&self, kind: DynamicKind) -> impl Iterator<Item = &Dynamic> {
-        self.dynamics.iter().filter(move |d| d.kind == kind)
     }
 }
 
@@ -324,9 +339,6 @@ impl Walker {
                     value,
                     span: node.span,
                 };
-                if self.analysis.version.is_none() {
-                    self.analysis.version = Some(version.clone());
-                }
                 self.analysis.versions.push(version);
             }
             "begin" => {
@@ -474,27 +486,4 @@ fn parse_filter(node: &SyntaxNode, source: &str) -> Filter {
         nested,
         span: node.span,
     }
-}
-
-/// Render a rule's occurrence for humans, using canonical quoting.
-pub fn render_rule(rule: &Rule) -> String {
-    let mut out = String::new();
-    out.push('(');
-    out.push_str(rule.effect.as_str());
-    if rule.default {
-        out.push_str(" default");
-    }
-    for op in &rule.operations {
-        out.push(' ');
-        out.push_str(&op.name);
-    }
-    for filter in &rule.filters {
-        out.push(' ');
-        out.push_str(&filter.signature());
-    }
-    for modifier in &rule.modifiers {
-        let _ = write!(out, " (with {})", modifier.signature());
-    }
-    out.push(')');
-    out
 }

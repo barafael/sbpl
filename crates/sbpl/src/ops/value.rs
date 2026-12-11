@@ -37,7 +37,6 @@ pub struct StringValue {
     pub raw: String,
     /// Best-effort decoded contents, without quotes.
     pub decoded: String,
-    pub kind: StringKind,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -57,10 +56,6 @@ impl Value {
 
     pub fn is_regex(&self) -> bool {
         matches!(self.kind, ValueKind::Regex(_))
-    }
-
-    pub fn is_plain_string(&self) -> bool {
-        matches!(self.kind, ValueKind::String(_))
     }
 
     /// Canonical signature used by duplicate detection and diffing.
@@ -131,7 +126,6 @@ pub(crate) fn value_from_node(node: &SyntaxNode, source: &str) -> Value {
             let string = StringValue {
                 raw: raw.into(),
                 decoded,
-                kind,
             };
             if is_regex {
                 ValueKind::Regex(string)

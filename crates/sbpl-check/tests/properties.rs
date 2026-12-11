@@ -75,8 +75,8 @@ proptest! {
     ) {
         let options = FormatOptions { style: Style::Canonical, indent, width };
         prop_assert_eq!(
-            format(&sbpl::parse(&model.render(&a)), options),
-            format(&sbpl::parse(&model.render(&b)), options)
+            format(&sbpl::parse(&model.render(&a)), &options),
+            format(&sbpl::parse(&model.render(&b)), &options)
         );
     }
 
@@ -224,7 +224,7 @@ proptest! {
             .rules
             .iter()
             .map(|rule| {
-                let rendered = sbpl::ops::render_rule(rule);
+                let rendered = rule.to_string();
                 rendered[1..rendered.len() - 1].to_string()
             })
             .collect();
@@ -253,7 +253,7 @@ proptest! {
         }
         let result = compare(&model.source(), &shuffled.render(&layout));
         prop_assert_eq!(result.unchanged, model.rules.len());
-        prop_assert_eq!(result.total_changes(), result.reordered.len());
+        prop_assert_eq!(result.added.len() + result.removed.len() + result.changed.len(), 0);
         prop_assert_eq!(result.is_empty(), result.privilege == Privilege::Unchanged);
         if same_effect {
             prop_assert!(result.is_empty());

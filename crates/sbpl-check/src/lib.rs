@@ -163,9 +163,9 @@ impl<'a> Expected<'a> {
 
     fn broken(&self, options: FormatOptions) -> Vec<Invariant> {
         let mut broken = Vec::new();
-        let output = format(self.tree, options);
+        let output = format(self.tree, &options);
         let reparsed = sbpl::parse(&output);
-        if format(&reparsed, options) != output {
+        if format(&reparsed, &options) != output {
             broken.push(Invariant::Idempotent);
         }
         if non_trivia(&reparsed) != self.tokens {

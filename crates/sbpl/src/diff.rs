@@ -344,8 +344,4 @@ impl RuleDiff {
             && self.changed.is_empty()
             && self.reordered.is_empty()
     }
-
-    pub fn total_changes(&self) -> usize {
-        self.added.len() + self.removed.len() + self.changed.len() + self.reordered.len()
-    }
 }

@@ -158,7 +158,7 @@ pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: &LintOptions) -> Ve
             out.push(Diagnostic::new(
                 Severity::Warning,
                 DiagnosticCode::DuplicateRule,
-                alloc::format!("duplicate rule: {}", crate::ops::render_rule(rule)),
+                alloc::format!("duplicate rule: {rule}"),
                 rule.span,
             ));
         } else {
@@ -290,8 +290,7 @@ fn check_order(rules: &[Rule], out: &mut Vec<Diagnostic>) {
             severity,
             DiagnosticCode::IneffectiveOrder,
             alloc::format!(
-                "the earlier `{}` still decides `{}`: it {}",
-                crate::ops::render_rule(earlier),
+                "the earlier `{earlier}` still decides `{}`: it {}",
                 operation.name,
                 if later.operations.iter().any(|op| op.name == operation.name) {
                     "has filters"

@@ -32,12 +32,3 @@ pub use syntax::{
 
 /// Crate version, used in machine-readable envelopes.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-/// Schema versions emitted by the CLI and machine-readable APIs.
-pub mod schema {
-    pub const PARSE: &str = "sbpl.parse/1";
-    pub const ANALYZE: &str = "sbpl.analyze/1";
-    pub const LINT: &str = "sbpl.lint/1";
-    pub const DIFF: &str = "sbpl.diff/1";
-    pub const FORMAT: &str = "sbpl.format/1";
-}

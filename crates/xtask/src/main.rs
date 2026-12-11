@@ -230,7 +230,7 @@ fn census(args: &CorpusArgs) -> Result<ExitCode, XtaskError> {
             dynamic_files += 1;
         }
         rules += analysis.rules.len();
-        if let Some(version) = &analysis.version {
+        if let Some(version) = analysis.versions.first() {
             *versions.entry(version.value.clone()).or_default() += 1;
         }
         for rule in &analysis.rules {
@@ -338,7 +338,7 @@ fn check_corpus(args: &CorpusArgs, skip_fmt: bool) -> Result<ExitCode, XtaskErro
         if !skip_fmt {
             let canonical = format(
                 &tree,
-                FormatOptions {
+                &FormatOptions {
                     style: Style::Canonical,
                     indent: 2,
                     width: 100,
@@ -347,7 +347,7 @@ fn check_corpus(args: &CorpusArgs, skip_fmt: bool) -> Result<ExitCode, XtaskErro
             let reparsed = sbpl::parse(&canonical);
             let again = format(
                 &reparsed,
-                FormatOptions {
+                &FormatOptions {
                     style: Style::Canonical,
                     indent: 2,
                     width: 100,
@@ -376,7 +376,7 @@ fn check_corpus(args: &CorpusArgs, skip_fmt: bool) -> Result<ExitCode, XtaskErro
 
             let preserved = format(
                 &tree,
-                FormatOptions {
+                &FormatOptions {
                     style: Style::Preserve,
                     indent: 2,
                     width: 100,
@@ -385,7 +385,7 @@ fn check_corpus(args: &CorpusArgs, skip_fmt: bool) -> Result<ExitCode, XtaskErro
             let reparsed = sbpl::parse(&preserved);
             let again = format(
                 &reparsed,
-                FormatOptions {
+                &FormatOptions {
                     style: Style::Preserve,
                     indent: 2,
                     width: 100,
@@ -644,8 +644,8 @@ fn fmt_debug(path: &Path) -> Result<ExitCode, XtaskError> {
         indent: 2,
         width: 100,
     };
-    let first = format(&tree, opts);
-    let second = format(&sbpl::parse(&first), opts);
+    let first = format(&tree, &opts);
+    let second = format(&sbpl::parse(&first), &opts);
     if first == second {
         println!("idempotent");
         return Ok(ExitCode::SUCCESS);

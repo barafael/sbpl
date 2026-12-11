@@ -9,9 +9,9 @@ mod lexer;
 mod parser;
 mod span;
 
-pub use cst::{describe_token, Delimiter, NodeKind, QuoteKind, StringKind, SyntaxNode, SyntaxTree};
-pub use lexer::{lex, tokenize, tokens_to_string, Lexed, Token, TokenKind};
-pub use parser::{parse, token_dump};
+pub use cst::{Delimiter, NodeKind, QuoteKind, StringKind, SyntaxNode, SyntaxTree};
+pub use lexer::{Token, TokenKind};
+pub use parser::parse;
 pub use span::{Diagnostic, DiagnosticCode, Severity, Span};
 
 pub(crate) use lexer::is_preprocessor_word;

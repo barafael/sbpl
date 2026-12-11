@@ -60,7 +60,7 @@ impl Default for FormatOptions {
 }
 
 /// Format a tree.
-pub fn format(tree: &SyntaxTree, options: FormatOptions) -> String {
+pub fn format(tree: &SyntaxTree, options: &FormatOptions) -> String {
     if has_unterminated_literal(tree) {
         return String::from(tree.source());
     }
@@ -469,10 +469,4 @@ fn reindent(
         out.push_str(newline);
     }
     out
-}
-
-/// Normalize only leading indentation; byte content otherwise unchanged.
-pub fn reindent_source(source: &str, indent: usize) -> String {
-    let tree = crate::syntax::parse(source);
-    reindent(&tree, 0, source.len(), 0, indent.max(1))
 }

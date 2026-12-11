@@ -4,9 +4,7 @@
 //! never a panic. A depth limit keeps adversarial input from exhausting the
 //! stack; the corpus maximum is 23, the limit is far above it.
 
-use alloc::string::String;
 use alloc::vec::Vec;
-use core::fmt::Write as _;
 
 use super::cst::{Delimiter, NodeKind, QuoteKind, StringKind, SyntaxNode, SyntaxTree};
 use super::lexer::{lex, Token, TokenKind};
@@ -287,21 +285,4 @@ fn is_prefix(kind: TokenKind) -> bool {
             | TokenKind::UnquoteSplicing
             | TokenKind::DatumComment
     )
-}
-
-/// Parse and return the token stream as a diagnostic-friendly string.
-pub fn token_dump(source: &str) -> String {
-    let lexed = lex(source);
-    let mut out = String::new();
-    for t in &lexed.tokens {
-        out.push_str(t.kind.as_str());
-        out.push('\t');
-        let _ = write!(out, "{}", t.span.start);
-        out.push('\t');
-        let _ = write!(out, "{}", t.span.end);
-        out.push('\t');
-        out.push_str(t.span.text(source));
-        out.push('\n');
-    }
-    out
 }

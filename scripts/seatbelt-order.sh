@@ -97,7 +97,7 @@ ask "wildcard deny of a tree, literal allow" "(deny file-read* (subpath \"$dir\"
 table "How strings are read" "what sbpl assumes"
 ask 'regex #"\." matches a dot' "(deny file-read-data (regex #\"/a\\.x\$\"))" denied /bin/cat "$dir/a.x"
 ask 'regex #"\." matches nothing else' "(deny file-read-data (regex #\"/a\\.x\$\"))" allowed /bin/cat "$dir/abx"
-ask 'regex #"\"" matches a quote' "(deny file-read-data (regex #\"/q\\\"r\$\"))" denied /bin/cat "$dir/q\"r"
+ask 'regex #"\"" is no quote' "(deny file-read-data (regex #\"/q\\\"r\$\"))" rejected /bin/cat "$dir/q\"r"
 ask 'regex #"\\" matches a backslash' "(deny file-read-data (regex #\"/back\\\\slash\$\"))" denied /bin/cat "$dir/back\\slash"
 ask 'literal "\"" is a quote' "(deny file-read-data (literal \"$dir/q\\\"r\"))" denied /bin/cat "$dir/q\"r"
 ask 'literal "\\" is a backslash' "(deny file-read-data (literal \"$dir/back\\\\slash\"))" denied /bin/cat "$dir/back\\slash"
@@ -173,20 +173,20 @@ read_ "deny of two files, allow of one" "(deny file-read-data $lit $other)(allow
 read_ "require-not deny, literal allow" "(deny file-read-data (require-all (subpath \"$dir\") (require-not $other)))(allow file-read-data $lit)" allowed
 read_ "literal allow, subpath deny" "(allow file-read-data $lit)(deny file-read-data (subpath \"$dir\"))" denied
 
-table "Quotes in patterns" "guess"
+table "Quotes in patterns" "what sbpl assumes"
 q="$dir/q\"r"
 quoted() { ask "$1" "(deny file-read-data (regex $2))" "$3" /bin/cat "$q"; }
 quoted 'plain string, \"' '"/q\"r$"' denied
-quoted 'plain string matches nothing else' '"/Q\"r$"' allowed
+quoted 'plain string matches nothing else' '"/z\"r$"' allowed
 quoted 'a dot' '#"/q.r$"' denied
-quoted 'hex' '#"/q\x22r$"' denied
+quoted 'hex' '#"/q\x22r$"' allowed
 quoted 'a class' '#"/q[^a-z]r$"' denied
 ask 'plain string, \\. is an escaped dot' '(deny file-read-data (regex "/a\\.x$"))' denied /bin/cat "$dir/a.x"
 ask 'plain string, \\. is not any character' '(deny file-read-data (regex "/a\\.x$"))' allowed /bin/cat "$dir/abx"
 ask 'plain string, \\\\ is a backslash' '(deny file-read-data (regex "/back\\\\slash$"))' denied /bin/cat "$dir/back\\slash"
 # Not as a regex, so that only the reader can object.
-read_ '#"a\"b" can be read' "(define z #\"a\\\"b\")(deny file-read-data $lit)" denied
-read_ '\" ends a #"…" string' "(define z #\"a\\\")(deny file-read-data $lit)" rejected
+read_ '#"a\"b" is #"a\" and an atom' "(define z #\"a\\\"b\")(deny file-read-data $lit)" denied
+read_ '\" ends a #"…" string' "(define z #\"a\\\")(deny file-read-data $lit)" denied
 
 table "Escaped characters in patterns" "what sbpl assumes"
 for c in '.' '*' '+' '?' '^' '$' '(' ')' '[' ']' '{' '}' '|' '\'; do
@@ -207,14 +207,14 @@ printf x >"$dir/hexA"
 ask '\n' "(deny file-read-data (literal \"$dir/new\\nline\"))" denied /bin/cat "$newline"
 ask '\t' "(deny file-read-data (literal \"$dir/t\\tb\"))" denied /bin/cat "$dir/t${tab}b"
 ask '\x41' "(deny file-read-data (literal \"$dir/hex\\x41\"))" denied /bin/cat "$dir/hexA"
-ask '\x41;' "(deny file-read-data (literal \"$dir/hex\\x41;\"))" denied /bin/cat "$dir/hexA"
+ask '\x41;' "(deny file-read-data (literal \"$dir/hex\\x41;\"))" allowed /bin/cat "$dir/hexA"
 
 table "What the limit counts" "what sbpl assumes"
 as() { printf "%${1}s" "" | tr ' ' a; }
 slashes=$(printf '%20s' "" | sed 's/ /\\\\/g') # 20 escaped backslashes, 40 bytes
 for length in 982 983 984 1002 1003 1004; do # 1023 as written; 1023 as read
     expected=allowed
-    [ "$length" -le 982 ] || expected=rejected
+    [ "$length" -le 1002 ] || expected=rejected
     observe "(deny file-read-data (literal \"/$(as "$length")$slashes\"))" /usr/bin/true
     row "$((length + 41)) bytes as written, $((length + 21)) as read" "(literal \"/aaa…\\\\\\\\…\")" "$expected"
 done
@@ -224,5 +224,68 @@ for length in 1022 1023 1024; do
     observe "(deny file-read-data (regex #\"/$(as "$length")\"))" /usr/bin/true
     row "a pattern of $((length + 1)) bytes" "(regex #\"/aaa…\")" "$expected"
 done
+
+table "Control characters" "guess"
+printf x >"$dir/plain"
+re_nl() { ask "$1" "(deny file-read-data (regex $2))" "$3" /bin/cat "$newline"; }
+re_nl 'pattern, plain string, \n' '"/new\nline$"' denied
+re_nl 'pattern, \n' '#"/new\nline$"' denied
+re_nl 'pattern, a bare newline' "#\"/new${nl}line\$\"" denied
+re_nl 'a dot matches a newline' '#"/new.line$"' denied
+cr=$'\r'
+printf x >"$dir/c${cr}r"
+ask '\r' "(deny file-read-data (literal \"$dir/c\\rr\"))" denied /bin/cat "$dir/c${cr}r"
+esc=$'\033'
+printf x >"$dir/e${esc}e"
+ask '\x1b' "(deny file-read-data (literal \"$dir/e\\x1be\"))" denied /bin/cat "$dir/e${esc}e"
+
+# Two volumes: one that ignores case, like most, and one that does not.
+case_table() { # where directory
+    local d=$2
+    table "Case: $1" "if case is ignored"
+    mkdir -p "$d/dir"
+    printf x >"$d/dir/name"
+    printf x >"$d/dir/é"
+    printf x >"$d/dir/straße"
+    c() { # what rule path
+        ask "$1" "(deny file-read-data $2)" denied /bin/cat "$3"
+    }
+    c "literal, rule in capitals" "(literal \"$d/dir/NAME\")" "$d/dir/name"
+    c "subpath, rule in capitals" "(subpath \"$d/DIR\")" "$d/dir/name"
+    c "regex, rule in capitals" "(regex #\"/DIR/NAME\$\")" "$d/dir/name"
+    c "regex, a class" "(regex #\"/dir/[N]ame\$\")" "$d/dir/name"
+    c "regex, a range" "(regex #\"/dir/[M-O]ame\$\")" "$d/dir/name"
+    c "prefix, rule in capitals" "(prefix \"$d/DIR/NA\")" "$d/dir/name"
+    c "literal, accent in capitals" "(literal \"$d/dir/É\")" "$d/dir/é"
+    c "regex, accent in capitals" "(regex #\"/dir/É\$\")" "$d/dir/é"
+    c "literal, decomposed accent" "(literal \"$d/dir/"$'e\xcc\x81'"\")" "$d/dir/é"
+    c "literal, ss for a sharp s" "(literal \"$d/dir/strasse\")" "$d/dir/straße"
+    # The path asked for, not the rule, in capitals.
+    if [ -e "$d/dir/NAME" ]; then
+        c "literal, request in capitals" "(literal \"$d/dir/name\")" "$d/dir/NAME"
+        c "regex, request in capitals" "(regex #\"/dir/name\$\")" "$d/dir/NAME"
+    else
+        printf x >"$d/dir/NAME"
+        c "literal, another file in capitals" "(literal \"$d/dir/name\")" "$d/dir/NAME"
+        c "subpath, another directory in capitals" "(subpath \"$d/dir\")" "$(mkdir "$d/DIR" && printf x >"$d/DIR/f" && echo "$d/DIR/f")"
+        c "regex, another file in capitals" "(regex #\"/dir/name\$\")" "$d/dir/NAME"
+        ask "an allow reaches another file in capitals" \
+            "(deny file-read-data (subpath \"$d\"))(allow file-read-data (literal \"$d/dir/name\"))" allowed /bin/cat "$d/dir/NAME"
+    fi
+}
+case_table "the usual volume" "$dir/usual"
+if hdiutil create -quiet -size 20m -fs "Case-sensitive APFS" -volname sbplcase "$dir/case.dmg" &&
+    hdiutil attach -quiet -nobrowse -mountpoint "$dir/mnt" "$dir/case.dmg"; then
+    case_table "a volume where case counts" "$dir/mnt"
+    hdiutil detach -quiet "$dir/mnt" -force || true
+else
+    echo "No case-sensitive volume could be made."
+fi
+
+table "Case: names that are not paths" "if case counts"
+sysctl_() { ask "$1" "$2" "$3" /usr/sbin/sysctl -n kern.ostype; }
+sysctl_ "sysctl-name" '(deny sysctl-read (sysctl-name "kern.ostype"))' denied
+sysctl_ "sysctl-name in capitals" '(deny sysctl-read (sysctl-name "KERN.OSTYPE"))' allowed
+sysctl_ "sysctl-name-prefix in capitals" '(deny sysctl-read (sysctl-name-prefix "KERN.OST"))' allowed
 
 exit $failed

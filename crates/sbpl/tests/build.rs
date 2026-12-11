@@ -134,22 +134,22 @@ fn combined_filters() {
 
 #[test]
 fn a_bad_value_anywhere_is_reported_when_writing() {
-    let bad = || Filter::literal("/a\r");
-    let message = Modifier::message("/a\r");
+    let bad = || Filter::literal("/a\0");
+    let message = Modifier::message("/a\0");
     for rule in [
         Rule::deny("signal").matching(bad()),
         Rule::deny("signal").matching(Filter::not(bad())),
         Rule::deny("signal").matching(Filter::subpath("/").except([bad()])),
         Rule::deny("signal").matching(Filter::new("remote", [bad().into()])),
-        Rule::deny("signal").matching(Filter::new("subpath", [Arg::param("/a\r")])),
-        Rule::deny("signal").matching(Filter::regex("/a\r")),
+        Rule::deny("signal").matching(Filter::new("subpath", [Arg::param("/a\0")])),
+        Rule::deny("signal").matching(Filter::regex("/a\0")),
         Rule::deny("signal").unfiltered().with(message),
     ] {
         let expected = WriteError::Value {
-            value: "/a\r".to_string(),
+            value: "/a\0".to_string(),
             source: QuoteError::ControlCharacter {
                 offset: 2,
-                character: '\r',
+                character: '\0',
             },
         };
         assert_eq!(rule.to_sbpl(), Err(expected.clone()));

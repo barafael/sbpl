@@ -271,13 +271,13 @@ fn each_lint_fires_exactly_where_it_should() {
             &[C::UnknownFilter],
         ),
         // Control characters, also inside calls.
-        ("(allow file-read* (literal \"/a\\n\\tb\"))", &[]),
+        ("(allow file-read* (literal \"/a\\n\\t\\r\\x1bb\"))", &[]),
         (
-            "(allow file-read* (literal \"/a\\rb\"))",
+            "(allow file-read* (literal \"/a\\0b\"))",
             &[C::ControlCharacter],
         ),
         (
-            "(allow file-read* (literal (string-append \"/a\\rb\" \"/c\")))",
+            "(allow file-read* (literal (string-append \"/a\\x85b\" \"/c\")))",
             &[C::ControlCharacter],
         ),
     ];

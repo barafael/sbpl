@@ -43,7 +43,7 @@ fn string_forms_match_the_published_names() {
 
 #[test]
 fn quote_error_is_an_error_with_a_message() {
-    let err = quote("a\u{7}").unwrap_err();
+    let err = quote("a\u{85}").unwrap_err();
     let as_error: &dyn std::error::Error = &err;
-    assert_eq!(as_error.to_string(), "control character U+0007 at byte 1");
+    assert_eq!(as_error.to_string(), "control character U+0085 at byte 1");
 }

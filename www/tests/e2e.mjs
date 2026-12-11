@@ -349,8 +349,8 @@ scenario("quote tab escapes and refuses control characters", async (page) => {
     return document.getElementById("quote-out").textContent;`);
   let out = await quote('a"b');
   assert(out.includes('"a\\"b'), out);
-  out = await quote("a\u0001");
-  assert(out.includes("refused") && out.includes("U+0001"), out);
+  out = await quote("a\u0085");
+  assert(out.includes("refused") && out.includes("U+0085"), out);
 });
 
 scenario("registry search jumps to the probe", async (page) => {

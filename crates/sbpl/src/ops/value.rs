@@ -269,8 +269,8 @@ pub const MAX_LITERAL_LEN: usize = 1023;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum QuoteError {
-    /// What `libsandbox` reads for an escaped control character is not known,
-    /// and a wrong guess names a different path without any error.
+    /// A NUL ends the profile, which is a C string, and `\xNN` writes a byte,
+    /// not a C1 control character.
     #[error("control character U+{:04X} at byte {offset}", u32::from(*character))]
     ControlCharacter { offset: usize, character: char },
     /// The text is longer than [`MAX_LITERAL_LEN`].
@@ -288,10 +288,10 @@ fn refuse_unknown(text: &str) -> Result<(), QuoteError> {
     }
 }
 
-/// Whether `c` is a control character that Seatbelt may not read back from a
-/// plain string.
+/// Whether `c` is a control character that a plain string cannot hold: NUL,
+/// or one of C1. The others are written as `\n`, `\r`, `\t` or `\xNN`.
 pub(crate) fn is_unknown_control(c: char) -> bool {
-    c.is_control() && !matches!(c, '\n' | '\t')
+    c == '\0' || (c.is_control() && !c.is_ascii())
 }
 
 fn refuse_long(text: &str) -> Result<(), QuoteError> {
@@ -303,11 +303,12 @@ fn refuse_long(text: &str) -> Result<(), QuoteError> {
 
 /// `text` as a string literal: `"…"`, with `\` and `"` escaped.
 ///
-/// A newline and a tab become `\n` and `\t`, which Seatbelt reads back, as
-/// measured on macOS 15 and 26. Text with another control character (C0, DEL
-/// or C1) is refused, and so is text over [`MAX_LITERAL_LEN`].
+/// Control characters become `\n`, `\r`, `\t` or `\xNN`, which Seatbelt
+/// reads back: measured on macOS 15 and 26 for `\n`, `\t`, `\r` and `\x1b`.
+/// Text with a NUL or a C1 control character is refused, and so is text over
+/// [`MAX_LITERAL_LEN`].
 ///
-/// To refuse newlines and tabs too, check for them before quoting.
+/// To refuse control characters too, check for them before quoting.
 pub fn quote(text: &str) -> Result<String, QuoteError> {
     refuse_unknown(text)?;
     refuse_long(text)?;
@@ -317,8 +318,8 @@ pub fn quote(text: &str) -> Result<String, QuoteError> {
 /// `pattern` as a literal for a regex filter: `#"…"`, where backslashes are
 /// regex syntax and stay as they are.
 ///
-/// Nothing can be escaped in there, so a pattern with a `"`, a newline or a tab
-/// becomes a plain string instead: `"…"`, with `\` and `"` escaped. Regex
+/// Nothing can be escaped in there, so a pattern with a `"` or a control
+/// character becomes a plain string instead: `"…"`, with `\` and `"` escaped. Regex
 /// filters take either. A backslash that already escapes a `"` is dropped.
 ///
 /// The same texts are refused as by [`quote`], and so is a pattern that ends
@@ -329,7 +330,7 @@ pub fn quote_regex(pattern: &str) -> Result<String, QuoteError> {
     if trailing % 2 == 1 {
         return Err(QuoteError::TrailingBackslash);
     }
-    if !pattern.contains(['"', '\n', '\t']) {
+    if !pattern.contains(|c: char| c == '"' || c.is_control()) {
         refuse_long(pattern)?;
         return Ok(alloc::format!("#\"{pattern}\""));
     }

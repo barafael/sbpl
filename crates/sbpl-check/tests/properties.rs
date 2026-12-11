@@ -109,7 +109,7 @@ proptest! {
     /// unchanged.
     #[test]
     fn quoted_text_survives_the_whole_stack(text in arb::text()) {
-        let control = text.char_indices().find(|(_, c)| c.is_control() && !matches!(c, '\n' | '\t'));
+        let control = text.char_indices().find(|(_, c)| *c == '\0' || (c.is_control() && !c.is_ascii()));
         let quoted = match (quote(&text), control) {
             (Ok(quoted), None) => quoted,
             (Err(QuoteError::ControlCharacter { offset, character }), Some(first)) => {
@@ -137,7 +137,7 @@ proptest! {
     #[test]
     fn quoted_regex_is_one_token_with_the_same_pattern(text in arb::text()) {
         let pattern: String =
-            text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect();
+            text.chars().filter(|c| *c != '\0' && (!c.is_control() || c.is_ascii())).collect();
         let Ok(quoted) = quote_regex(&pattern) else {
             prop_assert!(pattern.ends_with('\\'));
             return Ok(());
@@ -145,7 +145,7 @@ proptest! {
         let tree = sbpl::parse(&quoted);
         prop_assert!(!tree.has_errors());
         prop_assert_eq!(tree.tokens().len(), 1);
-        if !pattern.contains(['"', '\n', '\t']) {
+        if !pattern.contains(|c: char| c == '"' || c.is_control()) {
             prop_assert_eq!(tree.tokens()[0].kind, TokenKind::Regex);
             prop_assert_eq!(&quoted[2..quoted.len() - 1], pattern);
             return Ok(());
@@ -185,7 +185,7 @@ proptest! {
         ),
     ) {
         let clean = |text: &str| -> String {
-            text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect()
+            text.chars().filter(|c| *c != '\0' && (!c.is_control() || c.is_ascii())).collect()
         };
         let mut profile = build::Rules::new();
         profile.push(build::Rule::deny("default").unfiltered());

@@ -128,18 +128,22 @@ fn quoting_roundtrips() {
 }
 
 #[test]
-fn quoting_refuses_control_characters() {
-    for control in ('\0'..' ').chain('\u{7f}'..='\u{9f}') {
+fn quoting_refuses_nul_and_c1() {
+    for control in std::iter::once('\0').chain('\u{80}'..='\u{9f}') {
         let expected = Err(QuoteError::ControlCharacter {
             offset: 2,
             character: control,
         });
         let text = format!("é{control}");
-        if !matches!(control, '\n' | '\t') {
-            assert_eq!(quote(&text), expected);
-            assert_eq!(quote_regex(&text), expected);
-        }
+        assert_eq!(quote(&text), expected);
+        assert_eq!(quote_regex(&text), expected);
     }
+}
+
+#[test]
+fn quoting_escapes_other_control_characters() {
+    assert_eq!(quote("a\rb\u{1b}c\u{7f}"), Ok(r#""a\rb\x1bc\x7f""#.into()));
+    assert_eq!(quote_regex("^a\r$"), Ok(r#""^a\r$""#.into()));
 }
 
 #[test]

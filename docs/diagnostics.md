@@ -51,7 +51,7 @@ Unknown names are warnings with spelling suggestions, not parse errors.
 | `lint.no-sandbox` | warning | `(with no-sandbox)` is used |
 | `lint.plain-string-regex` | warning | a regex filter's `"…"` string loses the backslash of an escape like `\.` |
 | `lint.long-literal` | warning | a literal stands for more than 1023 bytes, which `libsandbox` rejects |
-| `lint.control-character` | warning | a literal value contains a control character other than a newline or a tab |
+| `lint.control-character` | warning | a literal value contains a NUL or a C1 control character, which no profile can hold |
 | `lint.unsupported-marker` | info | the profile contains `[UNSUPPORTED]` |
 | `lint.conflicting-default` | warning | both `(allow default)` and `(deny default)` |
 | `lint.empty-profile` | info | no rules and no dynamic constructs |

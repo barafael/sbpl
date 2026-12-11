@@ -16,6 +16,7 @@ use strum::{Display, EnumString, IntoStaticStr};
 #[strum(serialize_all = "kebab-case")]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(into = "&'static str"))]
+#[non_exhaustive]
 pub enum TokenKind {
     Whitespace,
     LineComment,
@@ -70,6 +71,7 @@ impl TokenKind {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Token {
     pub kind: TokenKind,
     pub span: Span,

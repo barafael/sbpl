@@ -11,6 +11,7 @@ use core::fmt::Write as _;
 use crate::syntax::{QuoteKind, Span, StringKind, SyntaxNode};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub enum ValueKind {
     /// A plain `"…"` string.
     String(StringValue),
@@ -32,6 +33,7 @@ pub enum ValueKind {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub struct StringValue {
     /// Token text including quotes.
     pub raw: String,
@@ -40,6 +42,7 @@ pub struct StringValue {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub struct Value {
     pub kind: ValueKind,
     pub span: Span,
@@ -63,6 +66,17 @@ impl Value {
         let mut out = String::new();
         self.write_signature(&mut out);
         out
+    }
+
+    /// As [`Value::write_signature`], but a plain string is a pattern too: a
+    /// regex filter takes either, and they mean the same.
+    pub(crate) fn write_pattern_signature(&self, out: &mut String) {
+        match &self.kind {
+            ValueKind::String(s) => {
+                let _ = write!(out, "{}", display_regex(&s.decoded));
+            }
+            _ => self.write_signature(out),
+        }
     }
 
     pub(crate) fn write_signature(&self, out: &mut String) {

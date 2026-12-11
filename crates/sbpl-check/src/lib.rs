@@ -56,11 +56,10 @@ impl Setting {
     }
 
     pub fn options(self) -> FormatOptions {
-        FormatOptions {
-            style: self.style,
-            indent: Self::INDENT,
-            width: self.width,
-        }
+        FormatOptions::default()
+            .with_style(self.style)
+            .with_indent(Self::INDENT)
+            .with_width(self.width)
     }
 }
 

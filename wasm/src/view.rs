@@ -357,6 +357,7 @@ pub fn diff_view(old: &str, new: &str) -> DiffView {
         reordered,
         unchanged,
         privilege,
+        ..
     } = sbpl::diff::diff(&old_analysis, &new_analysis);
     DiffView {
         privilege: privilege.as_str(),

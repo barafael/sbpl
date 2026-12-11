@@ -9,19 +9,14 @@ fn edge_dir() -> PathBuf {
 }
 
 fn options(style: Style) -> FormatOptions {
-    FormatOptions {
-        style,
-        indent: 2,
-        width: 80,
-    }
+    options_at(style, 80)
 }
 
 fn options_at(style: Style, width: usize) -> FormatOptions {
-    FormatOptions {
-        style,
-        indent: 2,
-        width,
-    }
+    FormatOptions::default()
+        .with_style(style)
+        .with_indent(2)
+        .with_width(width)
 }
 
 fn non_trivia(tree: &sbpl::SyntaxTree) -> Vec<String> {
@@ -115,11 +110,10 @@ fn canonical_renders_long_lists_multi_line() {
     let source = "(allow file-read* (subpath \"/one/very/long/path\") (literal \"/another/very/long/path\"))";
     let formatted = format(
         &sbpl::parse(source),
-        &FormatOptions {
-            style: Style::Canonical,
-            indent: 2,
-            width: 40,
-        },
+        &FormatOptions::default()
+            .with_style(Style::Canonical)
+            .with_indent(2)
+            .with_width(40),
     );
     assert!(formatted.contains('\n'));
     assert!(formatted.starts_with("(allow file-read*"));

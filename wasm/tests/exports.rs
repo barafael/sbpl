@@ -177,11 +177,10 @@ fn format_view_keeps_every_invariant_on_every_input() {
     for (path, source) in inputs() {
         for style in Style::iter() {
             for width in [20, 60, 100] {
-                let options = FormatOptions {
-                    style,
-                    indent: 2,
-                    width,
-                };
+                let options = FormatOptions::default()
+                    .with_style(style)
+                    .with_indent(2)
+                    .with_width(width);
                 let view = view::format_view(&source, options);
                 assert!(view.idempotent, "{path:?} {style}@{width}");
                 assert!(view.tokens_preserved, "{path:?} {style}@{width}");
@@ -194,11 +193,10 @@ fn format_view_keeps_every_invariant_on_every_input() {
 #[test]
 fn formatting_mess_changes_and_settles() {
     let source = example("formatting-mess.sb");
-    let options = FormatOptions {
-        style: Style::Canonical,
-        indent: 2,
-        width: 80,
-    };
+    let options = FormatOptions::default()
+        .with_style(Style::Canonical)
+        .with_indent(2)
+        .with_width(80);
     let first = view::format_view(&source, options);
     assert!(first.changed);
     let second = view::format_view(&first.output, options);

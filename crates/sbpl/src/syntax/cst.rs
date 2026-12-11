@@ -25,6 +25,7 @@ impl Delimiter {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub enum StringKind {
     Plain,
     Regex,
@@ -50,6 +51,7 @@ impl QuoteKind {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub enum NodeKind {
     Root,
     List(Delimiter),
@@ -79,6 +81,7 @@ impl NodeKind {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub struct SyntaxNode {
     pub kind: NodeKind,
     pub span: Span,
@@ -89,7 +92,7 @@ pub struct SyntaxNode {
 }
 
 impl SyntaxNode {
-    pub fn new(kind: NodeKind, span: Span) -> Self {
+    pub(crate) fn new(kind: NodeKind, span: Span) -> Self {
         Self {
             kind,
             span,
@@ -161,7 +164,7 @@ use super::span::Diagnostic;
 use strum::{Display, EnumString, IntoStaticStr};
 
 impl SyntaxTree {
-    pub fn new(
+    pub(crate) fn new(
         source: String,
         tokens: Vec<Token>,
         root: SyntaxNode,

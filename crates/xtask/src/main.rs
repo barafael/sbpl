@@ -338,20 +338,18 @@ fn check_corpus(args: &CorpusArgs, skip_fmt: bool) -> Result<ExitCode, XtaskErro
         if !skip_fmt {
             let canonical = format(
                 &tree,
-                &FormatOptions {
-                    style: Style::Canonical,
-                    indent: 2,
-                    width: 100,
-                },
+                &FormatOptions::default()
+                    .with_style(Style::Canonical)
+                    .with_indent(2)
+                    .with_width(100),
             );
             let reparsed = sbpl::parse(&canonical);
             let again = format(
                 &reparsed,
-                &FormatOptions {
-                    style: Style::Canonical,
-                    indent: 2,
-                    width: 100,
-                },
+                &FormatOptions::default()
+                    .with_style(Style::Canonical)
+                    .with_indent(2)
+                    .with_width(100),
             );
             if again != canonical {
                 fmt_non_idempotent += 1;
@@ -376,20 +374,18 @@ fn check_corpus(args: &CorpusArgs, skip_fmt: bool) -> Result<ExitCode, XtaskErro
 
             let preserved = format(
                 &tree,
-                &FormatOptions {
-                    style: Style::Preserve,
-                    indent: 2,
-                    width: 100,
-                },
+                &FormatOptions::default()
+                    .with_style(Style::Preserve)
+                    .with_indent(2)
+                    .with_width(100),
             );
             let reparsed = sbpl::parse(&preserved);
             let again = format(
                 &reparsed,
-                &FormatOptions {
-                    style: Style::Preserve,
-                    indent: 2,
-                    width: 100,
-                },
+                &FormatOptions::default()
+                    .with_style(Style::Preserve)
+                    .with_indent(2)
+                    .with_width(100),
             );
             if again != preserved {
                 preserve_non_idempotent += 1;
@@ -639,11 +635,10 @@ fn rule_signatures(analysis: &Analysis) -> Vec<String> {
 fn fmt_debug(path: &Path) -> Result<ExitCode, XtaskError> {
     let source = load(path)?;
     let tree = sbpl::parse(&source);
-    let opts = FormatOptions {
-        style: Style::Canonical,
-        indent: 2,
-        width: 100,
-    };
+    let opts = FormatOptions::default()
+        .with_style(Style::Canonical)
+        .with_indent(2)
+        .with_width(100);
     let first = format(&tree, &opts);
     let second = format(&sbpl::parse(&first), &opts);
     if first == second {

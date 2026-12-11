@@ -18,6 +18,7 @@ use crate::syntax::Span;
 use strum::{Display, EnumString, IntoStaticStr};
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[non_exhaustive]
 pub struct RuleSignature {
     pub effect: Effect,
     pub default: bool,
@@ -101,12 +102,14 @@ impl Privilege {
 }
 
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct RuleChange {
     pub signature: RuleSignature,
     pub span: Option<Span>,
 }
 
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct ChangedRule {
     pub before: RuleSignature,
     pub after: RuleSignature,
@@ -119,6 +122,7 @@ pub struct ChangedRule {
 /// which one wins.
 /// Spans index the new source.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Reordered {
     /// Now the earlier rule; it used to override the other.
     pub overridden: RuleChange,
@@ -127,6 +131,7 @@ pub struct Reordered {
 }
 
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct RuleDiff {
     pub added: Vec<RuleChange>,
     pub removed: Vec<RuleChange>,

@@ -35,11 +35,10 @@ fn rule_signatures(source: &str) -> Vec<String> {
 fn corpus_lite_roundtrips_and_formats_idempotently() {
     let files = corpus_lite_files();
     assert!(files.len() >= 100, "fixture set is suspiciously small");
-    let options = FormatOptions {
-        style: Style::Canonical,
-        indent: 2,
-        width: 100,
-    };
+    let options = FormatOptions::default()
+        .with_style(Style::Canonical)
+        .with_indent(2)
+        .with_width(100);
     for path in &files {
         let bytes = fs::read(path).unwrap();
         let source = String::from_utf8(bytes).unwrap();
@@ -93,11 +92,10 @@ fn full_corpus_when_configured() {
     files.sort();
     assert!(!files.is_empty(), "no files under {}", root.display());
 
-    let options = FormatOptions {
-        style: Style::Canonical,
-        indent: 2,
-        width: 100,
-    };
+    let options = FormatOptions::default()
+        .with_style(Style::Canonical)
+        .with_indent(2)
+        .with_width(100);
     let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
     for path in &files {
         let Ok(source) = fs::read_to_string(path) else {

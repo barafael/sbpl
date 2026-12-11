@@ -186,6 +186,8 @@ fn class_of(kind: TokenKind, text: &str) -> Class {
         | TokenKind::CloseBracket
         | TokenKind::Whitespace => Class::Punctuation,
         TokenKind::Error => Class::Error,
+        // A kind added after this was written.
+        _ => Class::Punctuation,
     }
 }
 

@@ -193,18 +193,18 @@ impl<T: Into<Name>, const N: usize> Operations for [T; N] {
 /// `std`, `Path` and `PathBuf`, or a reference to one.
 pub trait Text: sealed::Text {
     #[doc(hidden)]
-    fn to_value(&self) -> Value;
+    fn to_value(&self) -> TextValue;
 }
 
 /// A [`Text`] on its way into a literal.
 #[doc(hidden)]
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub enum Value {
+pub enum TextValue {
     Utf8(String),
     NotUtf8(String),
 }
 
-impl Value {
+impl TextValue {
     fn quoted(&self, quote: fn(&str) -> Result<String, QuoteError>) -> Result<String, WriteError> {
         match self {
             Self::Utf8(text) => quote(text).map_err(|source| WriteError::Value {
@@ -219,36 +219,36 @@ impl Value {
 }
 
 impl Text for str {
-    fn to_value(&self) -> Value {
-        Value::Utf8(self.to_string())
+    fn to_value(&self) -> TextValue {
+        TextValue::Utf8(self.to_string())
     }
 }
 
 impl Text for String {
-    fn to_value(&self) -> Value {
-        Value::Utf8(self.clone())
+    fn to_value(&self) -> TextValue {
+        TextValue::Utf8(self.clone())
     }
 }
 
 #[cfg(feature = "std")]
 impl Text for std::path::Path {
-    fn to_value(&self) -> Value {
+    fn to_value(&self) -> TextValue {
         match self.to_str() {
-            Some(text) => Value::Utf8(text.to_string()),
-            None => Value::NotUtf8(self.to_string_lossy().into_owned()),
+            Some(text) => TextValue::Utf8(text.to_string()),
+            None => TextValue::NotUtf8(self.to_string_lossy().into_owned()),
         }
     }
 }
 
 #[cfg(feature = "std")]
 impl Text for std::path::PathBuf {
-    fn to_value(&self) -> Value {
+    fn to_value(&self) -> TextValue {
         self.as_path().to_value()
     }
 }
 
 impl<T: Text + ?Sized> Text for &T {
-    fn to_value(&self) -> Value {
+    fn to_value(&self) -> TextValue {
         (**self).to_value()
     }
 }
@@ -259,9 +259,9 @@ pub struct Arg(ArgKind);
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 enum ArgKind {
-    String(Value),
-    Regex(Value),
-    Param(Value),
+    String(TextValue),
+    Regex(TextValue),
+    Param(TextValue),
     Name(Name),
     Number(u64),
     Filter(Filter),

@@ -169,6 +169,7 @@ impl DiagnosticCode {
 /// A single diagnostic tied to a byte span.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct Diagnostic {
     pub severity: Severity,
     pub code: DiagnosticCode,
@@ -177,7 +178,7 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
-    pub fn new(
+    pub(crate) fn new(
         severity: Severity,
         code: DiagnosticCode,
         message: impl Into<String>,
@@ -189,18 +190,6 @@ impl Diagnostic {
             message: message.into(),
             span,
         }
-    }
-
-    pub fn error(code: DiagnosticCode, message: impl Into<String>, span: Span) -> Self {
-        Self::new(Severity::Error, code, message, span)
-    }
-
-    pub fn warning(code: DiagnosticCode, message: impl Into<String>, span: Span) -> Self {
-        Self::new(Severity::Warning, code, message, span)
-    }
-
-    pub fn info(code: DiagnosticCode, message: impl Into<String>, span: Span) -> Self {
-        Self::new(Severity::Info, code, message, span)
     }
 
     /// Human-readable location, e.g. `12:5 (bytes 340..345)`.

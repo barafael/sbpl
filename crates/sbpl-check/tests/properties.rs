@@ -73,7 +73,7 @@ proptest! {
         indent in 1usize..9,
         width in 20usize..160,
     ) {
-        let options = FormatOptions { style: Style::Canonical, indent, width };
+        let options = FormatOptions::default().with_style(Style::Canonical).with_indent(indent).with_width(width);
         prop_assert_eq!(
             format(&sbpl::parse(&model.render(&a)), &options),
             format(&sbpl::parse(&model.render(&b)), &options)
@@ -90,7 +90,7 @@ proptest! {
     ) {
         let style = if canonical { Style::Canonical } else { Style::Preserve };
         let tree = sbpl::parse(&model.render(&layout));
-        let broken = format_invariants(&tree, FormatOptions { style, indent, width });
+        let broken = format_invariants(&tree, FormatOptions::default().with_style(style).with_indent(indent).with_width(width));
         prop_assert!(broken.is_empty(), "{:?}", broken);
     }
 

@@ -316,11 +316,10 @@ fn sexp_dump(tree: &SyntaxTree, node: &SyntaxNode) -> String {
 
 fn fmt_command(args: FmtArgs) -> Result<u8, CliError> {
     let files = default_files(args.files);
-    let options = FormatOptions {
-        style: args.style.into(),
-        indent: args.indent.max(1),
-        width: args.width.max(20),
-    };
+    let options = FormatOptions::default()
+        .with_style(args.style.into())
+        .with_indent(args.indent.max(1))
+        .with_width(args.width.max(20));
     let mut status = 0u8;
     for file in &files {
         let source = read_input(file)?;

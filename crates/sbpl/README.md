@@ -23,7 +23,7 @@ for rule in &analysis.rules {
 
 // 3. Syntax errors and lints, then format.
 let diagnostics = check(&source, &LintOptions::default());
-let canonical = format(&tree, &FormatOptions { style: Style::Canonical, indent: 2, width: 100 });
+let canonical = format(&tree, &FormatOptions::default().with_style(Style::Canonical));
 
 // 4. Literals for a profile of your own.
 let path = ops::quote(r#"/Users/me/"Notes""#)?;

@@ -48,6 +48,7 @@ impl Effect {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub struct Operation {
     pub name: String,
     pub span: Span,
@@ -64,6 +65,7 @@ impl Operation {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub struct Filter {
     pub name: String,
     pub args: Vec<Value>,
@@ -88,9 +90,14 @@ impl Filter {
         let mut out = String::new();
         out.push('(');
         out.push_str(&self.name);
+        let pattern = registry::is_regex_filter(&self.name);
         for arg in &self.args {
             out.push(' ');
-            arg.write_signature(&mut out);
+            if pattern {
+                arg.write_pattern_signature(&mut out);
+            } else {
+                arg.write_signature(&mut out);
+            }
         }
         for nested in &self.nested {
             out.push(' ');
@@ -102,6 +109,7 @@ impl Filter {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub struct Modifier {
     pub name: String,
     pub args: Vec<Value>,
@@ -121,6 +129,7 @@ impl Modifier {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub struct Rule {
     pub effect: Effect,
     pub default: bool,
@@ -228,6 +237,7 @@ impl DynamicKind {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub struct Dynamic {
     pub kind: DynamicKind,
     pub head: String,
@@ -235,6 +245,7 @@ pub struct Dynamic {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub struct Version {
     pub value: String,
     pub span: Span,
@@ -242,6 +253,7 @@ pub struct Version {
 
 /// Result of analysing a profile's operation layer.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Analysis {
     pub versions: Vec<Version>,
     pub rules: Vec<Rule>,

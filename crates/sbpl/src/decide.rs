@@ -9,7 +9,7 @@
 //!   every request. `require-all`, `require-any` and `require-not` combine
 //!   nested filters.
 //! * Of the rules that match, the one with the greatest
-//!   [`Precedence`](crate::ops::Precedence) decides. If none matches, the
+//!   [`Precedence`] decides. If none matches, the
 //!   request is denied.
 //! * Paths match in any case, as on macOS 15 and 26, even on a volume where
 //!   case counts. Names match exactly.

@@ -277,3 +277,14 @@ fn delegate_rules_count_as_grants() {
         Privilege::Decreased
     );
 }
+
+#[test]
+fn a_pattern_is_the_same_however_it_is_quoted() {
+    let raw = r##"(deny file-read* (regex #"^/a\.b$"))"##;
+    let plain = r#"(deny file-read* (regex "^/a\\.b$"))"#;
+    assert!(compare(raw, plain).is_empty());
+    // Outside a regex filter, a #"…" is still a regex.
+    let name = r#"(allow mach-lookup (global-name "a.b"))"#;
+    let pattern = r##"(allow mach-lookup (global-name #"a.b"))"##;
+    assert!(!compare(name, pattern).is_empty());
+}

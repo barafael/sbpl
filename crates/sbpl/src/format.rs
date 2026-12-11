@@ -41,12 +41,33 @@ pub enum Style {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct FormatOptions {
     pub style: Style,
     /// Spaces per nesting level.
     pub indent: usize,
     /// Target width for canonical inline rendering.
     pub width: usize,
+}
+
+impl FormatOptions {
+    #[must_use]
+    pub fn with_style(mut self, style: Style) -> Self {
+        self.style = style;
+        self
+    }
+
+    #[must_use]
+    pub fn with_indent(mut self, indent: usize) -> Self {
+        self.indent = indent;
+        self
+    }
+
+    #[must_use]
+    pub fn with_width(mut self, width: usize) -> Self {
+        self.width = width;
+        self
+    }
 }
 
 impl Default for FormatOptions {

@@ -321,10 +321,7 @@ fn deep_nesting_is_reported_rather_than_crashing() {
             sbpl::format::Style::Canonical,
             sbpl::format::Style::Preserve,
         ] {
-            let options = sbpl::format::FormatOptions {
-                style,
-                ..Default::default()
-            };
+            let options = sbpl::format::FormatOptions::default().with_style(style);
             let once = sbpl::format::format(&tree, &options);
             let twice = sbpl::format::format(&sbpl::parse(&once), &options);
             assert!(once == twice, "{prefix} {style:?}");

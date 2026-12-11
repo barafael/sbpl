@@ -81,11 +81,10 @@ pub fn format(source: &str, style: &str, indent: u32, width: u32) -> Result<Stri
             source,
         })
         .map_err(js_error)?;
-    let options = FormatOptions {
-        style,
-        indent: indent.clamp(1, 16) as usize,
-        width: width.max(1) as usize,
-    };
+    let options = FormatOptions::default()
+        .with_style(style)
+        .with_indent(indent.clamp(1, 16) as usize)
+        .with_width(width.max(1) as usize);
     json(&view::format_view(source, options))
 }
 

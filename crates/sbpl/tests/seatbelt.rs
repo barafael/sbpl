@@ -274,6 +274,7 @@ const SEEN: &[(&str, &str, bool)] = &[
         "file-read-data",
         false,
     ),
+    #[cfg(feature = "regex")]
     (
         r##"(allow default)(deny file-read-data (regex #"/DIR/FILE$"))"##,
         "file-read-data",

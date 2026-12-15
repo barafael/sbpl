@@ -51,7 +51,7 @@ module. `.github/workflows/pages.yml` builds, tests and deploys it.
 
 ```toml
 [dependencies]
-sbpl = "0.1"
+sbpl = "0.2"
 ```
 
 ```rust

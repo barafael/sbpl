@@ -159,7 +159,7 @@ fn a_bad_value_anywhere_is_reported_when_writing() {
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "std"))]
 #[test]
 fn paths_are_text_if_they_are_utf8() {
     use std::ffi::OsStr;

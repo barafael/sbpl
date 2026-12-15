@@ -9,7 +9,9 @@ cargo test --workspace
 
 # The library must remain usable without std, with and without serde.
 cargo build -p sbpl --no-default-features
+cargo test -p sbpl --no-default-features
 cargo build -p sbpl --no-default-features --features serde
+cargo test -p sbpl --no-default-features --features serde
 
 # A short mutation-fuzzing campaign over the fixtures (sbpl-check's tests
 # hold the regressions; `xtask fuzz --cases N --seed S` runs longer ones).

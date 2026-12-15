@@ -30,6 +30,7 @@ fn verdict(operation: &str, subject: &str) -> Verdict {
     decide(PROFILE, operation, subject).verdict
 }
 
+#[cfg(feature = "regex")]
 #[test]
 fn strongest_applicable_rule_decides() {
     assert_eq!(
@@ -58,17 +59,22 @@ fn case_counts_in_names_but_not_in_paths() {
         (r#"(subpath "/a/B/")"#, "/A/b/c", Allow),
         (r#"(subpath "/a/B")"#, "/A/bc", ImplicitDeny),
         (r#"(prefix "/a/B")"#, "/A/bc", Allow),
+        #[cfg(feature = "regex")]
         (r##"(regex #"^/a/[B]$")"##, "/A/b", Allow),
+        #[cfg(feature = "regex")]
         (r##"(regex #"^/a.b$")"##, "/a\nb", Allow),
         (r#"(global-name "com.x")"#, "com.X", ImplicitDeny),
+        #[cfg(feature = "regex")]
         (r##"(global-name-regex #"com.x")"##, "com.X", ImplicitDeny),
         // Outside ASCII it is not known well enough.
         (r#"(literal "/é")"#, "/é", Allow),
         (r#"(literal "/é")"#, "/É", Undetermined),
         (r#"(literal "/é")"#, "/e\u{301}", Undetermined),
         (r#"(subpath "/STRASSE")"#, "/straße/a", Undetermined),
+        #[cfg(feature = "regex")]
         (r##"(regex #"/é$")"##, "/É", Undetermined),
         (r#"(literal "/é")"#, "/è", ImplicitDeny),
+        #[cfg(feature = "regex")]
         (r##"(regex #"/é$")"##, "/è", ImplicitDeny),
     ] {
         assert_eq!(verdict(filter, subject), expected, "{filter} {subject}");

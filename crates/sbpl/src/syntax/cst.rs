@@ -193,9 +193,13 @@ impl SyntaxTree {
     /// Tokens whose span intersects `span`, excluding the token that merely
     /// touches the start boundary.
     pub fn tokens_in(&self, span: Span) -> impl Iterator<Item = &Token> {
-        self.tokens
+        // The tokens cover the source in order, so those that end after
+        // `span.start` are a suffix, and those of them that start before
+        // `span.end` a prefix of that.
+        let first = self.tokens.partition_point(|t| t.span.end <= span.start);
+        self.tokens[first..]
             .iter()
-            .filter(move |t| t.span.end > span.start && t.span.start < span.end)
+            .take_while(move |t| t.span.start < span.end)
     }
 
     /// Comments inside a span, in document order.

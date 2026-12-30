@@ -376,3 +376,29 @@ fn a_backslash_does_not_escape_a_quote_in_a_regex() {
 
     assert!(sbpl::parse(r##"(regex #"a\"b")"##).has_errors());
 }
+
+/// `tokens_in` finds its tokens by binary search; it must return what a scan
+/// of every token would.
+#[test]
+fn tokens_in_is_every_token_that_overlaps() {
+    for source in [
+        "",
+        "(allow file-read* (literal \"/a\")) ; c\n#| b |# #;x [y]\n",
+        "(a \"unterminated",
+        "#if X\n(b)\n#endif\n)",
+    ] {
+        let tree = sbpl::parse(source);
+        for start in 0..=source.len() + 1 {
+            for end in start..=source.len() + 1 {
+                let span = sbpl::syntax::Span::new(start, end);
+                let expected: Vec<_> = tree
+                    .tokens()
+                    .iter()
+                    .filter(|t| t.span.end > span.start && t.span.start < span.end)
+                    .collect();
+                let found: Vec<_> = tree.tokens_in(span).collect();
+                assert_eq!(found, expected, "{source:?} {start}..{end}");
+            }
+        }
+    }
+}

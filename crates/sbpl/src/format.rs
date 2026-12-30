@@ -86,9 +86,10 @@ pub fn format(tree: &SyntaxTree, options: &FormatOptions) -> String {
         return String::from(tree.source());
     }
     let step = options.indent.max(1);
+    let lines = Lines::new(tree);
     match options.style {
-        Style::Preserve => reindent(tree, 0, tree.source().len(), 0, step),
-        Style::Canonical => canonical(tree, step, options.width.max(20)),
+        Style::Preserve => reindent(&lines, 0, tree.source().len(), 0, step),
+        Style::Canonical => canonical(&lines, step, options.width.max(20)),
     }
 }
 
@@ -103,7 +104,8 @@ fn has_unterminated_literal(tree: &SyntaxTree) -> bool {
     })
 }
 
-fn canonical(tree: &SyntaxTree, step: usize, width: usize) -> String {
+fn canonical(lines: &Lines<'_>, step: usize, width: usize) -> String {
+    let tree = lines.tree;
     let source = tree.source();
     // Canonical layout starts every top-level form on its own line. A
     // top-level `#if`-like atom is an atom only because it is mid-line; at
@@ -114,7 +116,7 @@ fn canonical(tree: &SyntaxTree, step: usize, width: usize) -> String {
         .iter()
         .any(|node| node.is_atom() && atom_would_be_directive(node.text(source)))
     {
-        return reindent(tree, 0, source.len(), 0, step);
+        return reindent(lines, 0, source.len(), 0, step);
     }
     let mut out = String::new();
     let mut cursor = 0usize;
@@ -134,7 +136,7 @@ fn canonical(tree: &SyntaxTree, step: usize, width: usize) -> String {
         if blank && !out.is_empty() {
             out.push('\n');
         }
-        out.push_str(&render(tree, node, 0, step, width));
+        out.push_str(&render(lines, node, 0, step, width));
         out.push('\n');
         cursor = node.span.end;
         after_form = true;
@@ -222,17 +224,18 @@ fn ends_with_bare_char_prefix(tree: &SyntaxTree) -> bool {
 }
 
 fn render(
-    tree: &SyntaxTree,
+    lines: &Lines<'_>,
     node: &SyntaxNode,
     indent: usize,
     step: usize,
     width: usize,
 ) -> String {
+    let tree = lines.tree;
     let source = tree.source();
     let pad = " ".repeat(indent);
 
     if tree.has_comments(node.span) || has_line_directive(tree, node.span) || !well_formed(node) {
-        return reindent(tree, node.span.start, node.span.end, indent, step);
+        return reindent(lines, node.span.start, node.span.end, indent, step);
     }
 
     if let Some(inline) = inline(node, source) {
@@ -288,7 +291,7 @@ fn render(
             }
             for child in rest {
                 out.push('\n');
-                out.push_str(&render(tree, child, inner_indent, step, width));
+                out.push_str(&render(lines, child, inner_indent, step, width));
             }
             out.push(close);
             out
@@ -299,7 +302,7 @@ fn render(
             if let Some(child) = node.children.first() {
                 push_quoted(
                     &mut out,
-                    render(tree, child, indent, step, width).trim_start(),
+                    render(lines, child, indent, step, width).trim_start(),
                 );
             }
             out
@@ -397,101 +400,136 @@ fn push_quoted(out: &mut String, datum: &str) {
     out.push_str(datum);
 }
 
+/// What [`reindent`] needs to know about every line, computed once per
+/// [`format`] call: canonical rendering re-indents many forms of one tree.
+struct Lines<'a> {
+    tree: &'a SyntaxTree,
+    /// Byte offset where each line starts.
+    starts: Vec<usize>,
+    /// Lines crossed by a token (multi-line string, block comment).
+    frozen: Vec<bool>,
+    /// Raw depth at each line start.
+    depths: Vec<i64>,
+    /// Whether the first token of a line is a closer.
+    first_is_close: Vec<bool>,
+    /// Raw depth before each token, and after the last.
+    depth_before: Vec<i64>,
+    depth_after: i64,
+}
+
+impl<'a> Lines<'a> {
+    fn new(tree: &'a SyntaxTree) -> Self {
+        let source = tree.source();
+        let mut starts = Vec::new();
+        starts.push(0usize);
+        for (i, b) in source.bytes().enumerate() {
+            if b == b'\n' {
+                starts.push(i + 1);
+            }
+        }
+        let mut lines = Lines {
+            tree,
+            frozen: alloc::vec![false; starts.len()],
+            depths: alloc::vec![0i64; starts.len()],
+            first_is_close: alloc::vec![false; starts.len()],
+            depth_before: Vec::with_capacity(tree.tokens().len()),
+            depth_after: 0,
+            starts,
+        };
+
+        for token in tree.tokens() {
+            if token.span.is_empty() || token.kind == TokenKind::Whitespace {
+                continue;
+            }
+            let first = lines.line_of(token.span.start);
+            let last = lines.line_of(token.span.end.saturating_sub(1));
+            for slot in lines
+                .frozen
+                .iter_mut()
+                .take(last.saturating_add(1))
+                .skip(first + 1)
+            {
+                *slot = true;
+            }
+            // An atom ending in a newline (`#\` + newline, the newline character)
+            // touches the next line: removing that line's indentation would let
+            // its first token run into the atom.
+            if token.kind == TokenKind::Atom && token.text(source).ends_with('\n') {
+                if let Some(slot) = lines.frozen.get_mut(last + 1) {
+                    *slot = true;
+                }
+            }
+        }
+
+        // Unbalanced closers can drive the raw depth negative; `reindent`
+        // takes levels relative to the depth where its span starts.
+        let mut depth = 0i64;
+        let mut tokens = tree.tokens().iter().peekable();
+        let mut saw_first = alloc::vec![false; lines.starts.len()];
+        for line in 0..lines.starts.len() {
+            lines.depths[line] = depth;
+            let line_end = lines.starts.get(line + 1).copied().unwrap_or(source.len());
+            // Tokens belong to the line they start on.
+            while let Some(token) = tokens.next_if(|t| t.span.start < line_end) {
+                lines.depth_before.push(depth);
+                if token.kind.is_trivia() {
+                    continue;
+                }
+                if !saw_first[line] {
+                    saw_first[line] = true;
+                    lines.first_is_close[line] = token.kind.is_close();
+                }
+                match token.kind {
+                    TokenKind::OpenParen | TokenKind::OpenBracket => depth += 1,
+                    TokenKind::CloseParen | TokenKind::CloseBracket => depth -= 1,
+                    _ => {}
+                }
+            }
+        }
+        lines.depth_after = depth;
+        lines
+    }
+
+    fn line_of(&self, offset: usize) -> usize {
+        let offset = offset.min(self.tree.source().len());
+        self.starts
+            .partition_point(|&s| s <= offset)
+            .saturating_sub(1)
+    }
+
+    /// Raw depth before the first token that starts at or after `offset`.
+    fn depth_at(&self, offset: usize) -> i64 {
+        let index = self
+            .tree
+            .tokens()
+            .partition_point(|t| t.span.start < offset);
+        self.depth_before
+            .get(index)
+            .copied()
+            .unwrap_or(self.depth_after)
+    }
+}
+
 /// Re-indent complete lines intersecting `[start, end)`.
 ///
 /// Lines inside multi-line tokens (multi-line strings) are left untouched, and
 /// the text after the leading whitespace is preserved exactly.
 fn reindent(
-    tree: &SyntaxTree,
+    lines: &Lines<'_>,
     start: usize,
     end: usize,
     base_indent: usize,
     step: usize,
 ) -> String {
-    let source = tree.source();
-    let bytes = source.as_bytes();
-    let mut line_starts = Vec::new();
-    line_starts.push(0usize);
-    for (i, b) in bytes.iter().enumerate() {
-        if *b == b'\n' {
-            line_starts.push(i + 1);
-        }
-    }
-    let line_of = |offset: usize| -> usize {
-        let offset = offset.min(source.len());
-        line_starts
-            .partition_point(|&s| s <= offset)
-            .saturating_sub(1)
-    };
-
-    let start_line = line_of(start);
-    let end_line = line_of(end.saturating_sub(1).max(start));
+    let source = lines.tree.source();
+    let line_starts = &lines.starts;
+    let start_line = lines.line_of(start);
+    let end_line = lines.line_of(end.saturating_sub(1).max(start));
     if start_line >= line_starts.len() {
         return String::new();
     }
-
-    // Freeze lines crossed by a token (multi-line string, block comment).
-    let mut frozen = alloc::vec![false; line_starts.len()];
-    for token in tree.tokens() {
-        if token.span.is_empty() || token.kind == TokenKind::Whitespace {
-            continue;
-        }
-        let first = line_of(token.span.start);
-        let last = line_of(token.span.end.saturating_sub(1));
-        for slot in frozen
-            .iter_mut()
-            .take(last.saturating_add(1))
-            .skip(first + 1)
-        {
-            *slot = true;
-        }
-        // An atom ending in a newline (`#\` + newline, the newline character)
-        // touches the next line: removing that line's indentation would let
-        // its first token run into the atom.
-        if token.kind == TokenKind::Atom && token.text(source).ends_with('\n') {
-            if let Some(slot) = frozen.get_mut(last + 1) {
-                *slot = true;
-            }
-        }
-    }
-
-    // Raw depth at each line start, and whether the first token is a closer.
-    // Unbalanced closers can drive the raw depth negative; levels are taken
-    // relative to the depth where the span starts.
-    let mut depths = alloc::vec![0i64; line_starts.len()];
-    let mut base_depth = None;
-    let mut first_is_close = alloc::vec![false; line_starts.len()];
-    let mut depth = 0i64;
-    let mut tokens = tree.tokens().iter().peekable();
-    let mut saw_first: Vec<bool> = alloc::vec![false; line_starts.len()];
-    for line in 0..line_starts.len() {
-        depths[line] = depth;
-        let line_end = line_starts.get(line + 1).copied().unwrap_or(source.len());
-        while let Some(token) = tokens.peek() {
-            if token.span.start >= line_end {
-                break;
-            }
-            let token = *token;
-            tokens.next();
-            if base_depth.is_none() && token.span.start >= start {
-                base_depth = Some(depth);
-            }
-            if token.kind.is_trivia() {
-                continue;
-            }
-            if !saw_first[line] {
-                saw_first[line] = true;
-                first_is_close[line] = token.kind.is_close();
-            }
-            match token.kind {
-                TokenKind::OpenParen | TokenKind::OpenBracket => depth += 1,
-                TokenKind::CloseParen | TokenKind::CloseBracket => depth -= 1,
-                _ => {}
-            }
-        }
-    }
-    // Tokens starting exactly at a line boundary belong to the next line.
-    // The loop above already assigns them by start offset, so nothing to do.
+    let base_depth = lines.depth_at(start);
+    let (frozen, depths, first_is_close) = (&lines.frozen, &lines.depths, &lines.first_is_close);
 
     let mut out = String::with_capacity(end.saturating_sub(start) + 64);
     for line in start_line..=end_line.min(line_starts.len().saturating_sub(1)) {
@@ -534,7 +572,7 @@ fn reindent(
         let mut level = if line == start_line {
             0
         } else {
-            (depths[line] - base_depth.unwrap_or(depth)).max(0) as usize
+            (depths[line] - base_depth).max(0) as usize
         };
         if first_is_close[line] {
             level = level.saturating_sub(1);

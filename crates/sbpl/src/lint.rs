@@ -5,14 +5,15 @@
 //! and the only one about the kernel is which rule wins
 //! ([`crate::ops::precedence`]).
 
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 
 use crate::ops::{is_unknown_control, loses_a_backslash};
 use crate::ops::{
-    registry, Analysis, Effect, Filter, Rule, StringValue, Value, ValueKind, MAX_LITERAL_LEN,
+    registry, Analysis, Effect, Filter, Precedence, Rule, StringValue, Value, ValueKind,
+    MAX_LITERAL_LEN,
 };
 use crate::syntax::{Diagnostic, DiagnosticCode, Severity, Span, SyntaxTree};
 
@@ -148,21 +149,18 @@ pub fn lint(tree: &SyntaxTree, analysis: &Analysis, options: &LintOptions) -> Ve
     }
 
     // Duplicate rules by canonical signature.
-    let mut seen: Vec<String> = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
     for rule in &analysis.rules {
         if rule.default {
             continue;
         }
-        let signature = rule.signature();
-        if seen.contains(&signature) {
+        if !seen.insert(rule.signature()) {
             out.push(Diagnostic::new(
                 Severity::Warning,
                 DiagnosticCode::DuplicateRule,
                 alloc::format!("duplicate rule: {rule}"),
                 rule.span,
             ));
-        } else {
-            seen.push(signature);
         }
     }
 
@@ -263,6 +261,7 @@ fn check_rule(rule: &Rule, out: &mut Vec<Diagnostic>) {
 /// Says so only where both surely match some request, and no rule that
 /// beats the earlier one makes up for it.
 fn check_order(rules: &[Rule], source: &str, out: &mut Vec<Diagnostic>) {
+    let mut order = Order::new(rules);
     for (index, later) in rules.iter().enumerate() {
         // `default` is there to be overridden.
         if later.default || later.effect == Effect::Delegate {
@@ -272,20 +271,20 @@ fn check_order(rules: &[Rule], source: &str, out: &mut Vec<Diagnostic>) {
             if earlier.effect == later.effect || earlier.effect == Effect::Delegate {
                 return None;
             }
-            let lost = lost_filters(earlier, later)?;
+            let mut lost = None;
             let operation = earlier.operations.iter().find(|operation| {
                 let strength = later.precedence(&operation.name);
                 let winning = earlier.precedence(&operation.name);
-                let makes_up = |(position, rule): (usize, &Rule)| {
-                    rule.effect == later.effect
-                        && (rule.precedence(&operation.name), position) > (winning, at)
-                        && (rule.filters.is_empty()
-                            || lost.iter().all(|lost| {
-                                let lost = lost.signature();
-                                rule.filters.iter().any(|f| f.signature() == lost)
-                            }))
+                if strength.is_none() || winning <= strength {
+                    return false;
+                }
+                let Some(lost) = lost.get_or_insert_with(|| order.lost(at, index)) else {
+                    return false;
                 };
-                strength.is_some() && winning > strength && !rules.iter().enumerate().any(makes_up)
+                // Whether a rule that beats the earlier one makes up for all
+                // that was lost.
+                let strongest = order.strongest(later.effect, &operation.name, lost);
+                !strongest.is_some_and(|strongest| strongest > (winning, at))
             })?;
             Some((earlier, operation))
         });
@@ -316,50 +315,184 @@ fn check_order(rules: &[Rule], source: &str, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// What `later` surely has in common with `earlier`, as filters; `None` if
-/// that is nothing. Empty if it is everything.
-fn lost_filters<'a>(earlier: &'a Rule, later: &'a Rule) -> Option<Vec<&'a Filter>> {
-    if later.filters.is_empty() {
-        return Some(earlier.filters.iter().collect());
-    }
-    if earlier.filters.is_empty() {
-        return Some(later.filters.iter().collect());
-    }
-    let overlaps = |b: &&Filter| {
-        let mut earlier = earlier.filters.iter();
-        earlier.any(|a| paths_overlap(a, b).unwrap_or(false))
-    };
-    let lost: Vec<_> = later.filters.iter().filter(overlaps).collect();
-    (!lost.is_empty()).then_some(lost)
+/// How strong a rule is for an operation, with its position to break ties.
+type Strength = (Option<Precedence>, usize);
+
+/// What [`check_order`] asks about the rules, computed once or remembered:
+/// asking each pair of rules about all the others is cubic.
+struct Order<'a> {
+    rules: &'a [Rule],
+    /// For each rule, a number for each of its filters' signatures, in order:
+    /// equal signatures, equal numbers.
+    numbers: Vec<Vec<usize>>,
+    /// The same, sorted and without repeats.
+    sorted: Vec<Vec<usize>>,
+    /// For each rule, the paths of its `literal` and `subpath` filters, in
+    /// order.
+    paths: Vec<Vec<Option<(String, bool)>>>,
+    /// The rules with each effect and filter.
+    having: BTreeMap<(Effect, usize), Vec<usize>>,
+    /// The rules with each effect and no filters.
+    unfiltered: BTreeMap<Effect, Vec<usize>>,
+    /// The strongest of those for an operation.
+    strongest_unfiltered: BTreeMap<(Effect, String), Option<Strength>>,
+    /// The strongest rule with an effect for an operation, among those with
+    /// all of some filters or none.
+    strongest: BTreeMap<(Effect, String, Vec<usize>), Option<Strength>>,
 }
 
-/// Whether two `literal` or `subpath` filters have a path in common.
-fn paths_overlap(a: &Filter, b: &Filter) -> Option<bool> {
-    /// The path, and whether what is below it counts too.
-    fn path(filter: &Filter) -> Option<(String, bool)> {
-        let subpath = match filter.name.as_str() {
-            "literal" => false,
-            "subpath" => true,
-            _ => return None,
-        };
-        match filter.args.as_slice() {
-            [Value {
-                kind: ValueKind::String(path),
-                ..
-            }] => {
-                // Seatbelt ignores case.
-                let path = path.decoded.trim_end_matches('/').to_ascii_lowercase();
-                Some((path, subpath))
+impl<'a> Order<'a> {
+    fn new(rules: &'a [Rule]) -> Self {
+        let mut signatures = BTreeMap::new();
+        let numbers: Vec<Vec<usize>> = rules
+            .iter()
+            .map(|rule| {
+                rule.filters
+                    .iter()
+                    .map(|filter| {
+                        let next = signatures.len();
+                        *signatures.entry(filter.signature()).or_insert(next)
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut having: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+        let mut unfiltered: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+        let mut sorted = Vec::with_capacity(rules.len());
+        for (index, (rule, numbers)) in rules.iter().zip(&numbers).enumerate() {
+            let mut own = numbers.clone();
+            own.sort_unstable();
+            own.dedup();
+            if own.is_empty() {
+                unfiltered.entry(rule.effect).or_default().push(index);
             }
-            _ => None,
+            for &number in &own {
+                having.entry((rule.effect, number)).or_default().push(index);
+            }
+            sorted.push(own);
+        }
+        let paths = rules
+            .iter()
+            .map(|rule| rule.filters.iter().map(path).collect())
+            .collect();
+        Order {
+            rules,
+            numbers,
+            sorted,
+            paths,
+            having,
+            unfiltered,
+            strongest_unfiltered: BTreeMap::new(),
+            strongest: BTreeMap::new(),
         }
     }
-    let ((a, a_subpath), (b, b_subpath)) = (path(a)?, path(b)?);
+
+    /// What `later` surely has in common with `earlier`, as filters, sorted;
+    /// `None` if that is nothing. Empty if it is everything.
+    fn lost(&self, earlier: usize, later: usize) -> Option<Vec<usize>> {
+        if self.rules[later].filters.is_empty() {
+            return Some(self.sorted[earlier].clone());
+        }
+        if self.rules[earlier].filters.is_empty() {
+            return Some(self.sorted[later].clone());
+        }
+        let mut lost: Vec<usize> = self.paths[later]
+            .iter()
+            .zip(&self.numbers[later])
+            .filter(|(path, _)| {
+                path.as_ref().is_some_and(|b| {
+                    let mut earlier = self.paths[earlier].iter().flatten();
+                    earlier.any(|a| paths_overlap(a, b))
+                })
+            })
+            .map(|(_, &number)| number)
+            .collect();
+        lost.sort_unstable();
+        lost.dedup();
+        (!lost.is_empty()).then_some(lost)
+    }
+
+    /// The strongest rule with `effect` for `operation` among those that
+    /// have all the filters in `lost` (sorted) or none.
+    fn strongest(&mut self, effect: Effect, operation: &str, lost: &[usize]) -> Option<Strength> {
+        let key = (effect, String::from(operation), lost.to_vec());
+        if let Some(&strongest) = self.strongest.get(&key) {
+            return strongest;
+        }
+        let strength = |rule: usize| (self.rules[rule].precedence(operation), rule);
+        let strongest = if lost.is_empty() {
+            (0..self.rules.len())
+                .filter(|&rule| self.rules[rule].effect == effect)
+                .map(strength)
+                .max()
+        } else {
+            // Those with all of `lost` are among those with the rarest of it.
+            let rarest = lost
+                .iter()
+                .map(|&number| {
+                    self.having
+                        .get(&(effect, number))
+                        .map_or(&[][..], Vec::as_slice)
+                })
+                .min_by_key(|rules| rules.len())
+                .unwrap_or_default();
+            let filtered = rarest
+                .iter()
+                .copied()
+                .filter(|&rule| {
+                    let own = &self.sorted[rule];
+                    lost.iter().all(|number| own.binary_search(number).is_ok())
+                })
+                .map(strength)
+                .max();
+            let unfiltered = match self
+                .strongest_unfiltered
+                .get(&(effect, String::from(operation)))
+            {
+                Some(&strongest) => strongest,
+                None => {
+                    let rules = self.unfiltered.get(&effect).map_or(&[][..], Vec::as_slice);
+                    let strongest = rules.iter().copied().map(strength).max();
+                    self.strongest_unfiltered
+                        .insert((effect, String::from(operation)), strongest);
+                    strongest
+                }
+            };
+            filtered.max(unfiltered)
+        };
+        self.strongest.insert(key, strongest);
+        strongest
+    }
+}
+
+/// The path of a `literal` or `subpath` filter, and whether what is below it
+/// counts too.
+fn path(filter: &Filter) -> Option<(String, bool)> {
+    let subpath = match filter.name.as_str() {
+        "literal" => false,
+        "subpath" => true,
+        _ => return None,
+    };
+    match filter.args.as_slice() {
+        [Value {
+            kind: ValueKind::String(path),
+            ..
+        }] => {
+            // Seatbelt ignores case.
+            let path = path.decoded.trim_end_matches('/').to_ascii_lowercase();
+            Some((path, subpath))
+        }
+        _ => None,
+    }
+}
+
+/// Whether two `literal` or `subpath` paths have a path in common.
+fn paths_overlap((a, a_subpath): &(String, bool), (b, b_subpath): &(String, bool)) -> bool {
     let below = |path: &str, root: &str| {
         path.strip_prefix(root)
             .is_some_and(|rest| rest.starts_with('/'))
     };
-    Some(a == b || (a_subpath && below(&b, &a)) || (b_subpath && below(&a, &b)))
+    a == b || (*a_subpath && below(b, a)) || (*b_subpath && below(a, b))
 }
 
 fn check_filter(filter: &Filter, out: &mut Vec<Diagnostic>) {

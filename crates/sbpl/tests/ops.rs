@@ -443,3 +443,34 @@ fn suggestions_are_bounded_by_edit_distance() {
         suggest_operation("file-read-dat", 9).len() >= suggest_operation("file-read-dat", 1).len()
     );
 }
+
+/// `(with-filter F rule …)` adds `F` to each rule inside it.
+#[test]
+fn rules_inside_with_filter_carry_its_filter() {
+    let source = r#"(version 1)
+(deny default)
+(with-filter (mac-policy-name "vnguard")
+  (allow system-mac-syscall (mac-syscall-number 1))
+  (with-filter (uid 0)
+    (allow file-read* (literal "/a") (subpath "/b"))))
+"#;
+    let analysis = analyze(&sbpl::parse(source));
+    assert!(analysis.complete());
+    let signatures: Vec<String> = analysis.rules.iter().map(|r| r.signature()).collect();
+    assert_eq!(
+        signatures,
+        [
+            "deny default",
+            r#"allow system-mac-syscall (require-all (mac-policy-name "vnguard") (mac-syscall-number 1))"#,
+            r#"allow file-read* (require-all (mac-policy-name "vnguard") (uid 0) (literal "/a")) (require-all (mac-policy-name "vnguard") (uid 0) (subpath "/b"))"#,
+        ]
+    );
+
+    let unfiltered = analyze(&sbpl::parse(r#"(with-filter (uid 0) (allow file-write*))"#));
+    assert_eq!(unfiltered.rules[0].signature(), "allow file-write* (uid 0)");
+
+    // A filter held in a variable is not known here.
+    let variable = analyze(&sbpl::parse("(with-filter f (allow file-write*))"));
+    assert!(!variable.complete());
+    assert_eq!(variable.rules.len(), 1);
+}

@@ -10,7 +10,8 @@ The project has two layers and one rule: **never invent semantics**.
   `tree.to_string()` reproduces the input exactly.
 * **Operations layer** — typed rules (`allow` / `deny` / `delegate`), operations,
   filters and `(with …)` modifiers, plus analysis, linting, formatting and
-  structural diffing. It never evaluates Scheme and marks profiles with
+  structural diffing. A rule inside `(with-filter F …)` gets `F` as part of each
+  of its filters. It never evaluates Scheme and marks profiles with
   `import`, `define`, `param`, `string-append`, conditionals or macros as
   *partial*.
 

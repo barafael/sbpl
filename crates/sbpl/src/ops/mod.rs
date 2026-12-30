@@ -1,10 +1,10 @@
 //! Typed, intentionally partial interpretation of operations.
 //!
-//! This layer understands rule forms, operations, filters and `(with …)`
-//! modifiers. It never evaluates Scheme, resolves imports, or interprets
-//! entitlements. Whenever a profile uses a construct that could change the rule
-//! set at runtime, the analysis is marked incomplete and the construct is
-//! recorded.
+//! This layer understands rule forms, operations, filters, `(with …)`
+//! modifiers and the filter that `(with-filter …)` adds to the rules in it.
+//! It never evaluates Scheme, resolves imports, or interprets entitlements.
+//! Whenever a profile uses a construct that could change the rule set at
+//! runtime, the analysis is marked incomplete and the construct is recorded.
 
 mod value;
 
@@ -299,6 +299,7 @@ pub fn analyze(tree: &SyntaxTree) -> Analysis {
     let mut walker = Walker {
         analysis: Analysis::new(),
         seen_dynamics: BTreeSet::new(),
+        guards: Vec::new(),
     };
     for node in tree.root.datums() {
         walker.walk(node, tree.source());
@@ -309,10 +310,12 @@ pub fn analyze(tree: &SyntaxTree) -> Analysis {
 /// Traversal state for [`analyze`]. `seen_dynamics` holds the spans of the
 /// dynamic constructs already recorded: `walk` and `scan_dynamics` both visit
 /// the bodies of `let`/conditional forms, and each construct must be reported
-/// once.
+/// once. `guards` are the filters of the `(with-filter …)` forms around the
+/// node being walked, outermost first.
 struct Walker {
     analysis: Analysis,
     seen_dynamics: BTreeSet<Span>,
+    guards: Vec<Filter>,
 }
 
 impl Walker {
@@ -335,11 +338,40 @@ impl Walker {
         };
         match head {
             "allow" | "deny" | "delegate" => {
-                let (rule, diagnostics) = parse_rule(node, source);
+                let (mut rule, diagnostics) = parse_rule(node, source);
+                self.guard(&mut rule);
                 self.analysis.rules.push(rule);
                 self.analysis.diagnostics.extend(diagnostics);
                 // `(param …)` and the like as arguments.
                 self.scan_dynamics(node, source);
+            }
+            // `(with-filter filter rule …)`: each rule applies only where
+            // the filter matches too.
+            "with-filter" => {
+                let mut body = node.datums().skip(1);
+                let filter = body.next();
+                match filter.and_then(|f| Some((f, f.head_atom(source)?))) {
+                    Some((filter, filter_head)) if filter.is_list() => {
+                        if let Some(kind) = DynamicKind::from_head(filter_head) {
+                            self.push_dynamic(kind, filter_head, filter.span);
+                        }
+                        self.scan_dynamics(filter, source);
+                        self.guards.push(parse_filter(filter, source));
+                        for child in body {
+                            self.walk(child, source);
+                        }
+                        self.guards.pop();
+                    }
+                    // A filter that is a variable: what the rules apply to
+                    // is not known here.
+                    _ => {
+                        self.push_dynamic(DynamicKind::Conditional, head, node.span);
+                        for child in body {
+                            self.walk(child, source);
+                        }
+                        self.scan_dynamics(node, source);
+                    }
+                }
             }
             "version" => {
                 let value = node
@@ -372,6 +404,35 @@ impl Walker {
                     self.scan_dynamics(node, source);
                 }
             }
+        }
+    }
+
+    /// Add the filters of the `(with-filter …)` forms around `rule` to each of
+    /// its alternatives: `(with-filter F (allow op A B))` is
+    /// `(allow op (require-all F A) (require-all F B))`, and a rule without
+    /// filters gets `F`.
+    fn guard(&self, rule: &mut Rule) {
+        let Some(innermost) = self.guards.last() else {
+            return;
+        };
+        let all = |nested: Vec<Filter>, span: Span| Filter {
+            name: "require-all".to_string(),
+            args: Vec::new(),
+            nested,
+            span,
+        };
+        if rule.filters.is_empty() {
+            rule.filters.push(match self.guards.as_slice() {
+                [only] => only.clone(),
+                guards => all(guards.to_vec(), innermost.span),
+            });
+            return;
+        }
+        for filter in &mut rule.filters {
+            let span = filter.span;
+            let mut nested = self.guards.clone();
+            nested.push(core::mem::replace(filter, all(Vec::new(), span)));
+            *filter = all(nested, span);
         }
     }
 

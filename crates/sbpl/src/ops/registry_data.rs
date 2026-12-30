@@ -18,6 +18,11 @@ pub static OPERATIONS: &[OperationInfo] = &[
         filters: &[],
     },
     OperationInfo {
+        name: "asr-parser-enter",
+        observed: 2,
+        filters: &["asr-parser-domain", "asr-parser-name", "require-all"],
+    },
+    OperationInfo {
         name: "authorization-right-obtain",
         observed: 1191,
         filters: &["message-number", "right-name", "right-name-regex"],
@@ -64,13 +69,13 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "distributed-notification-post",
-        observed: 1399,
-        filters: &["message-number", "require-all", "require-not", "state-flag"],
+        observed: 1400,
+        filters: &["extension", "message-number", "require-all", "require-not", "state-flag"],
     },
     OperationInfo {
         name: "dynamic-code-generation",
-        observed: 3752,
-        filters: &["entitlement-is-bool-true", "entitlement-load", "iokit-method-number", "message-number", "process-attribute", "require-all", "require-any", "require-not", "signing-identifier"],
+        observed: 3754,
+        filters: &["enhanced-security", "entitlement-is-bool-true", "entitlement-load", "iokit-method-number", "lockdown-mode", "message-number", "process-attribute", "require-all", "require-any", "require-not", "signing-identifier"],
     },
     OperationInfo {
         name: "file*",
@@ -84,7 +89,7 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "file-clone",
-        observed: 3722,
+        observed: 3724,
         filters: &["cc", "debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "file-attribute", "literal", "literal-prefix", "process-attribute", "regex", "require-all", "require-ancestor-with-entitlement", "require-any", "require-not", "signing-identifier", "state-flag", "storage-class", "storage-class-extension", "subpath", "subpath-prefix"],
     },
     OperationInfo {
@@ -109,7 +114,7 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "file-link",
-        observed: 5258,
+        observed: 5260,
         filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "file-attribute", "home-subpath", "literal", "literal-prefix", "prefix", "process-attribute", "regex", "require-all", "require-ancestor-with-entitlement", "require-any", "require-entitlement", "require-not", "signing-identifier", "storage-class", "storage-class-extension", "subpath", "subpath-prefix", "xattr"],
     },
     OperationInfo {
@@ -119,8 +124,8 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "file-map-executable",
-        observed: 2054,
-        filters: &["apply", "darwin-user-root-subpath", "debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "executable-bundle", "extension", "file-attribute", "home-subpath", "literal", "literal-prefix", "path", "process-attribute", "profile-flag", "regex", "require-all", "require-any", "require-entitlement", "require-not", "signing-identifier", "state-flag", "subpath", "subpath-prefix", "system-attribute"],
+        observed: 2057,
+        filters: &["apply", "darwin-user-root-subpath", "debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "executable-bundle", "extension", "file-attribute", "home-subpath", "literal", "literal-prefix", "path", "process-attribute", "profile-flag", "regex", "require-all", "require-any", "require-entitlement", "require-not", "signing-identifier", "state-flag", "subpath", "subpath-prefix", "system-attribute", "webcontent-process-launched"],
     },
     OperationInfo {
         name: "file-mknod",
@@ -139,13 +144,13 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "file-read*",
-        observed: 9981,
+        observed: 9990,
         filters: &["apply", "appsupport-subpath", "container-cache-regexes", "container-cache-root", "container-root", "container-root-regexes", "container-subpath", "darwin-user-cache-regex", "darwin-user-root-subpath", "darwin-user-temp-subpath", "debug-mode", "device-conforms-to", "enterprise-context-cache-regexes", "enterprise-context-cache-root", "enterprise-context-library", "enterprise-context-root", "enterprise-context-root-regex", "enterprise-context-tmp", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "file-attribute", "file-mode", "font-file-or-directory", "home-directory-subpath", "home-literal", "home-path-ancestors", "home-prefix", "home-regex", "home-subpath", "library-literal", "library-regex", "library-subpath", "literal", "literal-prefix", "literal-prefix-regex", "mount-relative-literal", "mount-relative-regex", "mount-relativeliteral", "param-subpath", "path", "path-ancestors", "persona-type", "prefix", "private-literal", "private-regex", "process-attribute", "process-name", "process-tmp-subpath", "profile-flag", "regex", "regex-prefix", "require-all", "require-ancestor-with-entitlement", "require-any", "require-entitlement", "require-not", "revisiond-store-paths", "signing-identifier", "storage-class", "storage-class-extension", "subpath", "subpath-prefix", "system-attribute", "uid", "vnode-type", "well-known-system-group-container-literal", "well-known-system-group-container-subpath"],
     },
     OperationInfo {
         name: "file-read-data",
-        observed: 3335,
-        filters: &["allow", "debug-mode", "deny", "device-conforms-to", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "extension-path-ancestor", "file-attribute", "file-mode", "home-directory-subpath", "home-literal", "home-regex", "home-subpath", "literal", "literal-prefix", "mount-relative-literal", "path", "prefix", "process-attribute", "process-name", "profile-flag", "regex", "regex-prefix", "require-all", "require-ancestor-with-entitlement", "require-any", "require-not", "signing-identifier", "storage-class", "storage-class-extension", "subpath", "subpath-prefix", "temp-directory-subpath", "uid", "vnode-type"],
+        observed: 3336,
+        filters: &["allow", "debug-mode", "deny", "device-conforms-to", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "extension-path-ancestor", "file-attribute", "file-mode", "home-directory-subpath", "home-literal", "home-regex", "home-subpath", "literal", "literal-prefix", "mount-relative-literal", "path", "prefix", "process-attribute", "process-name", "profile-flag", "regex", "regex-prefix", "require-all", "require-ancestor-with-entitlement", "require-any", "require-not", "signing-identifier", "storage-class", "storage-class-extension", "subpath", "subpath-prefix", "system-attribute", "temp-directory-subpath", "uid", "vnode-type"],
     },
     OperationInfo {
         name: "file-read-metadata",
@@ -194,7 +199,7 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "file-write*",
-        observed: 8338,
+        observed: 8342,
         filters: &["appsupport-subpath", "container-cache-regexes", "container-cache-root", "container-root", "container-root-regexes", "container-subpath", "darwin-user-cache-regex", "darwin-user-root-subpath", "darwin-user-temp-subpath", "debug-mode", "device-conforms-to", "enterprise-context-cache-regexes", "enterprise-context-cache-root", "enterprise-context-library", "enterprise-context-root", "enterprise-context-root-regex", "enterprise-context-tmp", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "file-attribute", "file-mode", "home-directory-subpath", "home-literal", "home-prefix", "home-regex", "home-subpath", "library-subpath", "literal", "literal-prefix", "literal-prefix-regex", "mount-relative-literal", "mount-relative-regex", "mount-relativeliteral", "path", "persona-type", "prefix", "private-literal", "private-regex", "process-attribute", "process-name", "process-tmp-subpath", "profile-flag", "regex", "regex-prefix", "require-all", "require-ancestor-with-entitlement", "require-any", "require-entitlement", "require-not", "revisiond-store-paths", "signing-identifier", "storage-class", "storage-class-extension", "subpath", "subpath-prefix", "uid", "vnode-type"],
     },
     OperationInfo {
@@ -364,7 +369,7 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "iokit-get-properties",
-        observed: 7322,
+        observed: 7331,
         filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "iokit-connection", "iokit-get-property-allowed", "iokit-property", "iokit-property-regex", "iokit-registry-entry-class", "iokit-user-client-class", "process-attribute", "profile-flag", "require-all", "require-any", "require-entitlement", "require-not", "signing-identifier", "subpath"],
     },
     OperationInfo {
@@ -379,23 +384,23 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "iokit-open*",
-        observed: 1165,
+        observed: 1166,
         filters: &["extension", "iokit-connection", "require-all", "require-not", "state-flag"],
     },
     OperationInfo {
         name: "iokit-open-service",
-        observed: 7244,
-        filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "iokit-open-service-allowed", "iokit-registry-entry-class", "iokit-registry-entry-class-prefix", "iokit-user-client-class", "process-attribute", "profile-flag", "require-all", "require-any", "require-not", "signing-identifier", "state-flag"],
+        observed: 7246,
+        filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "iokit-open-service-allowed", "iokit-registry-entry-class", "iokit-registry-entry-class-prefix", "iokit-user-client-class", "process-attribute", "profile-flag", "require-all", "require-any", "require-not", "signing-identifier", "state-flag", "system-attribute"],
     },
     OperationInfo {
         name: "iokit-open-user-client",
-        observed: 4048,
-        filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "iokit-connection", "iokit-user-client-class", "iokit-user-client-class-prefix", "iokit-user-client-class-regex", "process-attribute", "process-name", "profile-flag", "require-all", "require-any", "require-not", "signing-identifier", "state-flag", "subpath"],
+        observed: 4050,
+        filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "iokit-connection", "iokit-user-client-class", "iokit-user-client-class-prefix", "iokit-user-client-class-regex", "process-attribute", "process-name", "profile-flag", "require-all", "require-any", "require-not", "signing-identifier", "state-flag", "subpath", "system-attribute"],
     },
     OperationInfo {
         name: "iokit-set-properties",
-        observed: 8098,
-        filters: &["entitlement-is-bool-true", "extension", "iokit-connection", "iokit-property", "iokit-user-client-class", "require-all", "require-any", "require-not", "signing-identifier"],
+        observed: 8107,
+        filters: &["entitlement-is-bool-true", "extension", "iokit-connection", "iokit-property", "iokit-registry-entry-class", "iokit-user-client-class", "require-all", "require-any", "require-not", "signing-identifier"],
     },
     OperationInfo {
         name: "ipc*",
@@ -424,28 +429,28 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "ipc-posix-sem-create",
-        observed: 5688,
+        observed: 5689,
         filters: &["ipc-posix-name", "require-all", "require-any", "require-not", "semaphore-owner", "signing-identifier"],
     },
     OperationInfo {
         name: "ipc-posix-sem-open",
-        observed: 5610,
+        observed: 5612,
         filters: &["ipc-posix-name", "profile-flag", "require-all", "require-any", "require-not", "semaphore-owner"],
     },
     OperationInfo {
         name: "ipc-posix-sem-post",
-        observed: 5535,
+        observed: 5536,
         filters: &["ipc-posix-name", "semaphore-owner"],
     },
     OperationInfo {
         name: "ipc-posix-sem-unlink",
-        observed: 5532,
-        filters: &[],
+        observed: 5533,
+        filters: &["ipc-posix-name"],
     },
     OperationInfo {
         name: "ipc-posix-sem-wait",
-        observed: 5535,
-        filters: &[],
+        observed: 5536,
+        filters: &["ipc-posix-name"],
     },
     OperationInfo {
         name: "ipc-posix-shm",
@@ -569,8 +574,8 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "mach-lookup",
-        observed: 14197,
-        filters: &["b2", "browser-service-name", "debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "global-name", "global-name-prefix", "global-name-regex", "ipc-posix-name", "ipc-posix-name-regex", "local-name", "local-name-prefix", "local-name-regex", "log-services", "mach-lookup-allowed", "privilege-id", "process-attribute", "profile-flag", "require-all", "require-any", "require-entitlement", "require-not", "signing-identifier", "state-flag", "subpath", "xpc-service-name", "xpc-service-name-prefix", "xpc-service-name-regex"],
+        observed: 14213,
+        filters: &["b2", "browser-service-name", "debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "global-name", "global-name-prefix", "global-name-regex", "ipc-posix-name", "ipc-posix-name-regex", "local-name", "local-name-prefix", "local-name-regex", "lockdown-mode", "log-services", "mach-lookup-allowed", "privilege-id", "process-attribute", "profile-flag", "require-all", "require-any", "require-entitlement", "require-not", "signing-identifier", "state-flag", "subpath", "system-attribute", "xpc-service-name", "xpc-service-name-prefix", "xpc-service-name-regex"],
     },
     OperationInfo {
         name: "mach-per-user-lookup",
@@ -629,13 +634,13 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "mach-task-special-port-get",
-        observed: 2800,
-        filters: &["state-flag", "target"],
+        observed: 2802,
+        filters: &["require-not", "state-flag", "target", "webcontent-process-launched"],
     },
     OperationInfo {
         name: "mach-task-special-port-set",
-        observed: 2799,
-        filters: &["state-flag"],
+        observed: 2801,
+        filters: &["require-not", "state-flag", "webcontent-process-launched"],
     },
     OperationInfo {
         name: "managed-preference-read",
@@ -664,8 +669,8 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "network-outbound",
-        observed: 4630,
-        filters: &["control-name", "debug-mode", "entitlement-is-bool-true", "entitlement-load", "extension", "global-name", "global-name-regex", "literal", "literal-prefix", "local", "local-name", "local-name-regex", "path", "prefix", "process-attribute", "profile-flag", "regex", "remote", "require-all", "require-any", "require-entitlement", "require-not", "resolving-subpath", "signing-identifier", "state-flag", "subpath", "subpath-prefix", "to", "vnode-type", "xpc-service-name", "xpc-service-name-regex"],
+        observed: 4633,
+        filters: &["control-name", "debug-mode", "entitlement-is-bool-true", "entitlement-load", "extension", "global-name", "global-name-regex", "literal", "literal-prefix", "local", "local-name", "local-name-regex", "path", "prefix", "process-attribute", "profile-flag", "regex", "remote", "require-all", "require-any", "require-entitlement", "require-not", "resolving-subpath", "signing-identifier", "state-flag", "subpath", "subpath-prefix", "system-attribute", "to", "vnode-type", "xpc-service-name", "xpc-service-name-regex"],
     },
     OperationInfo {
         name: "nvram*",
@@ -679,8 +684,8 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "nvram-get",
-        observed: 5650,
-        filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "nvram-variable", "nvram-variable-prefix", "profile-flag", "require-all", "require-any", "signing-identifier"],
+        observed: 5653,
+        filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "nvram-variable", "nvram-variable-prefix", "profile-flag", "require-all", "require-any", "signing-identifier", "system-attribute"],
     },
     OperationInfo {
         name: "nvram-set",
@@ -779,8 +784,8 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "process-exec",
-        observed: 386,
-        filters: &["apply", "debug-mode", "extension", "file-mode", "home-subpath", "literal", "path", "regex", "require-all", "require-any", "require-not", "subpath"],
+        observed: 388,
+        filters: &["apply", "debug-mode", "extension", "file-mode", "home-subpath", "literal", "path", "regex", "require-all", "require-any", "require-not", "subpath", "system-attribute"],
     },
     OperationInfo {
         name: "process-exec*",
@@ -799,8 +804,8 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "process-fork",
-        observed: 1511,
-        filters: &["debug-mode", "process-name", "require-all", "signing-identifier"],
+        observed: 1513,
+        filters: &["debug-mode", "process-name", "require-all", "signing-identifier", "system-attribute"],
     },
     OperationInfo {
         name: "process-info*",
@@ -989,18 +994,18 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "syscall-mach",
-        observed: 10234,
-        filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-load", "machtrap-number", "machtrap-number-bitmask", "machtrap-number-bitmask-regex", "profile-flag", "require-all", "require-any", "require-not", "state-flag", "syscall-mach-allowed", "syscall-mach-blocked-in-lockdown-mode", "syscall-mach-in-use-after-launch", "syscall-mach-only-in-use-during-launch", "syscall-number", "syscall-number-bitmask-regex"],
+        observed: 10238,
+        filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-load", "lockdown-mode", "machtrap-number", "machtrap-number-bitmask", "machtrap-number-bitmask-regex", "profile-flag", "require-all", "require-any", "require-not", "state-flag", "syscall-mach-allowed", "syscall-mach-blocked-in-lockdown-mode", "syscall-mach-in-use-after-launch", "syscall-mach-only-in-use-during-launch", "syscall-number", "syscall-number-bitmask-regex", "webcontent-process-launched"],
     },
     OperationInfo {
         name: "syscall-mig",
-        observed: 6782,
-        filters: &["cc", "debug-mode", "entitlement-is-bool-true", "kernel-mig-routine", "kernel-mig-routine-blocked-in-lockdown-mode", "kernel-mig-routine-in-use", "kernel-mig-routine-in-use-watchos", "kernel-mig-routine-rarely-used", "kernel-mig-routine-rarely-used-need-backtrace", "kernel-mig-routine-rarely-used-need-backtrace-blocked-in-lockdown-mode", "kernel-mig-routines-iokit-service", "profile-flag", "require-all", "require-any", "require-not", "state-flag", "syscall-mig-allowed"],
+        observed: 6796,
+        filters: &["cc", "debug-mode", "entitlement-is-bool-true", "kernel-mig-routine", "kernel-mig-routine-blocked-in-lockdown-mode", "kernel-mig-routine-in-use", "kernel-mig-routine-in-use-watchos", "kernel-mig-routine-only-in-use-during-launch", "kernel-mig-routine-rarely-used", "kernel-mig-routine-rarely-used-need-backtrace", "kernel-mig-routine-rarely-used-need-backtrace-blocked-in-lockdown-mode", "kernel-mig-routines-iokit-service", "lockdown-mode", "profile-flag", "require-all", "require-any", "require-not", "state-flag", "syscall-mig-allowed", "webcontent-process-launched"],
     },
     OperationInfo {
         name: "syscall-unix",
-        observed: 8148,
-        filters: &["debug-mode", "entitlement-is-bool-true", "process-attribute", "profile-flag", "require-all", "require-any", "require-not", "signing-identifier", "state-flag", "syscall-number", "syscall-number-bitmask", "syscall-number-bitmask-regex", "syscall-quicklook", "syscall-unix-allowed", "syscall-unix-allowed-with-telemetry", "syscall-unix-blocked-without-report", "syscall-unix-in-use-after-launch", "syscall-unix-in-use-after-launch-blocked-in-lockdown-mode", "syscall-unix-rarely-in-use", "syscall-unix-rarely-in-use-blocked-in-lockdown-mode"],
+        observed: 8156,
+        filters: &["debug-mode", "entitlement-is-bool-true", "lockdown-mode", "process-attribute", "profile-flag", "require-all", "require-any", "require-not", "signing-identifier", "state-flag", "syscall-number", "syscall-number-bitmask", "syscall-number-bitmask-regex", "syscall-quicklook", "syscall-unix-allowed", "syscall-unix-allowed-with-telemetry", "syscall-unix-blocked-without-report", "syscall-unix-in-use-after-launch", "syscall-unix-in-use-after-launch-blocked-in-lockdown-mode", "syscall-unix-rarely-in-use", "syscall-unix-rarely-in-use-blocked-in-lockdown-mode", "webcontent-process-launched"],
     },
     OperationInfo {
         name: "sysctl*",
@@ -1009,13 +1014,13 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "sysctl-read",
-        observed: 4225,
-        filters: &["debug-mode", "entitlement-is-bool-true", "extension", "process-attribute", "process-name", "profile-flag", "require-all", "require-any", "require-entitlement", "require-not", "signing-identifier", "state-flag", "sysctl-name", "sysctl-name-prefix", "sysctl-name-regex", "sysctl-read-allowed", "sysctl-read-prefix-allowed"],
+        observed: 4234,
+        filters: &["debug-mode", "entitlement-is-bool-true", "extension", "process-attribute", "process-name", "profile-flag", "require-all", "require-any", "require-entitlement", "require-not", "signing-identifier", "state-flag", "sysctl-name", "sysctl-name-prefix", "sysctl-name-regex", "sysctl-read-allowed", "sysctl-read-prefix-allowed", "system-attribute", "webcontent-process-launched"],
     },
     OperationInfo {
         name: "sysctl-write",
-        observed: 1740,
-        filters: &["debug-mode", "entitlement-load", "extension", "process-attribute", "require-all", "require-any", "require-not", "signing-identifier", "sysctl-name", "sysctl-name-regex"],
+        observed: 1746,
+        filters: &["debug-mode", "entitlement-load", "extension", "process-attribute", "require-all", "require-any", "require-not", "signing-identifier", "sysctl-name", "sysctl-name-regex", "system-attribute"],
     },
     OperationInfo {
         name: "system*",
@@ -1094,7 +1099,7 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "system-mac-syscall",
-        observed: 2763,
+        observed: 2771,
         filters: &["entitlement-is-bool-true", "entitlement-is-present", "extension", "mac-policy-name", "mac-syscall-number", "mac-syscall-number-bitmask", "mac-syscall-number-bitmask-regex", "process-attribute", "profile-flag", "require-all", "require-any", "require-not", "sysctl-name"],
     },
     OperationInfo {
@@ -1164,12 +1169,12 @@ pub static OPERATIONS: &[OperationInfo] = &[
     },
     OperationInfo {
         name: "user-preference-read",
-        observed: 5355,
+        observed: 5356,
         filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "extension", "literal", "preference-domain", "process-attribute", "profile-flag", "require-all", "require-any", "require-entitlement", "require-not", "signing-identifier"],
     },
     OperationInfo {
         name: "user-preference-write",
-        observed: 5285,
+        observed: 5286,
         filters: &["debug-mode", "entitlement-is-bool-true", "entitlement-is-present", "entitlement-load", "extension", "preference-domain", "process-attribute", "profile-flag", "require-all", "require-ancestor-with-entitlement", "require-any", "require-entitlement", "require-not", "signing-identifier"],
     },
 ];
@@ -1246,6 +1251,16 @@ pub static FILTERS: &[FilterInfo] = &[
         kind: ArgKind::Unknown,
     },
     FilterInfo {
+        name: "asr-parser-domain",
+        observed: 2,
+        kind: ArgKind::Unknown,
+    },
+    FilterInfo {
+        name: "asr-parser-name",
+        observed: 1,
+        kind: ArgKind::Unknown,
+    },
+    FilterInfo {
         name: "b2",
         observed: 98,
         kind: ArgKind::Unknown,
@@ -1287,7 +1302,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "container-subpath",
-        observed: 9,
+        observed: 12,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -1361,6 +1376,11 @@ pub static FILTERS: &[FilterInfo] = &[
         kind: ArgKind::Unknown,
     },
     FilterInfo {
+        name: "enhanced-security",
+        observed: 1,
+        kind: ArgKind::Unknown,
+    },
+    FilterInfo {
         name: "enterprise-context-cache-regexes",
         observed: 6,
         kind: ArgKind::Unknown,
@@ -1422,7 +1442,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "extension",
-        observed: 497844,
+        observed: 497892,
         kind: ArgKind::String,
     },
     FilterInfo {
@@ -1482,7 +1502,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "global-name",
-        observed: 703774,
+        observed: 703815,
         kind: ArgKind::String,
     },
     FilterInfo {
@@ -1522,7 +1542,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "home-subpath",
-        observed: 294,
+        observed: 303,
         kind: ArgKind::Path,
     },
     FilterInfo {
@@ -1552,7 +1572,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "iokit-connection",
-        observed: 1210,
+        observed: 1211,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -1572,7 +1592,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "iokit-property",
-        observed: 18012,
+        observed: 18036,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -1582,7 +1602,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "iokit-registry-entry-class",
-        observed: 103,
+        observed: 128,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -1597,7 +1617,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "iokit-user-client-class",
-        observed: 62412,
+        observed: 62414,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -1612,7 +1632,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "ipc-posix-name",
-        observed: 8748,
+        observed: 8751,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -1632,12 +1652,12 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "kernel-mig-routine",
-        observed: 465,
+        observed: 471,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
         name: "kernel-mig-routine-blocked-in-lockdown-mode",
-        observed: 2,
+        observed: 3,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -1651,8 +1671,13 @@ pub static FILTERS: &[FilterInfo] = &[
         kind: ArgKind::Unknown,
     },
     FilterInfo {
+        name: "kernel-mig-routine-only-in-use-during-launch",
+        observed: 3,
+        kind: ArgKind::Unknown,
+    },
+    FilterInfo {
         name: "kernel-mig-routine-rarely-used",
-        observed: 2,
+        observed: 3,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -1662,12 +1687,12 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "kernel-mig-routine-rarely-used-need-backtrace-blocked-in-lockdown-mode",
-        observed: 2,
+        observed: 3,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
         name: "kernel-mig-routines-iokit-service",
-        observed: 1,
+        observed: 3,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -1692,7 +1717,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "literal",
-        observed: 471291,
+        observed: 471298,
         kind: ArgKind::Path,
     },
     FilterInfo {
@@ -1726,18 +1751,23 @@ pub static FILTERS: &[FilterInfo] = &[
         kind: ArgKind::Regex,
     },
     FilterInfo {
+        name: "lockdown-mode",
+        observed: 15,
+        kind: ArgKind::Unknown,
+    },
+    FilterInfo {
         name: "log-services",
-        observed: 2,
+        observed: 3,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
         name: "mac-policy-name",
-        observed: 1651,
+        observed: 1659,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
         name: "mac-syscall-number",
-        observed: 3306,
+        observed: 3314,
         kind: ArgKind::Int,
     },
     FilterInfo {
@@ -1807,7 +1837,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "nvram-variable",
-        observed: 305,
+        observed: 308,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -1837,7 +1867,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "preference-domain",
-        observed: 134992,
+        observed: 134993,
         kind: ArgKind::String,
     },
     FilterInfo {
@@ -1872,7 +1902,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "process-attribute",
-        observed: 85510,
+        observed: 85515,
         kind: ArgKind::String,
     },
     FilterInfo {
@@ -1917,7 +1947,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "require-all",
-        observed: 758325,
+        observed: 758484,
         kind: ArgKind::Expr,
     },
     FilterInfo {
@@ -1937,7 +1967,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "require-not",
-        observed: 477358,
+        observed: 477395,
         kind: ArgKind::Expr,
     },
     FilterInfo {
@@ -1992,7 +2022,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "state-flag",
-        observed: 1091,
+        observed: 1105,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -2007,7 +2037,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "subpath",
-        observed: 264963,
+        observed: 264968,
         kind: ArgKind::Path,
     },
     FilterInfo {
@@ -2022,7 +2052,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "syscall-mach-blocked-in-lockdown-mode",
-        observed: 2,
+        observed: 3,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -2032,7 +2062,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "syscall-mach-only-in-use-during-launch",
-        observed: 2,
+        observed: 5,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -2042,7 +2072,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "syscall-number",
-        observed: 101950,
+        observed: 101955,
         kind: ArgKind::Int,
     },
     FilterInfo {
@@ -2057,7 +2087,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "syscall-quicklook",
-        observed: 2,
+        observed: 4,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -2082,7 +2112,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "syscall-unix-in-use-after-launch-blocked-in-lockdown-mode",
-        observed: 2,
+        observed: 3,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -2092,12 +2122,12 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "syscall-unix-rarely-in-use-blocked-in-lockdown-mode",
-        observed: 2,
+        observed: 3,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
         name: "sysctl-name",
-        observed: 74669,
+        observed: 74678,
         kind: ArgKind::String,
     },
     FilterInfo {
@@ -2122,7 +2152,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "system-attribute",
-        observed: 4,
+        observed: 37,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -2161,6 +2191,11 @@ pub static FILTERS: &[FilterInfo] = &[
         kind: ArgKind::String,
     },
     FilterInfo {
+        name: "webcontent-process-launched",
+        observed: 17,
+        kind: ArgKind::Unknown,
+    },
+    FilterInfo {
         name: "well-known-system-group-container-literal",
         observed: 6,
         kind: ArgKind::Unknown,
@@ -2187,7 +2222,7 @@ pub static FILTERS: &[FilterInfo] = &[
     },
     FilterInfo {
         name: "xpc-service-name",
-        observed: 24081,
+        observed: 24082,
         kind: ArgKind::Unknown,
     },
     FilterInfo {
@@ -2213,7 +2248,7 @@ pub static MODIFIERS: &[ModifierInfo] = &[
     },
     ModifierInfo {
         name: "message",
-        observed: 1017,
+        observed: 1025,
     },
     ModifierInfo {
         name: "no-callout",
@@ -2229,7 +2264,7 @@ pub static MODIFIERS: &[ModifierInfo] = &[
     },
     ModifierInfo {
         name: "no-sandbox",
-        observed: 97,
+        observed: 99,
     },
     ModifierInfo {
         name: "partial-symbolication",
@@ -2245,10 +2280,10 @@ pub static MODIFIERS: &[ModifierInfo] = &[
     },
     ModifierInfo {
         name: "telemetry",
-        observed: 44,
+        observed: 57,
     },
     ModifierInfo {
         name: "telemetry-backtrace",
-        observed: 3,
+        observed: 9,
     },
 ];

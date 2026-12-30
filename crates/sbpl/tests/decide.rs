@@ -97,14 +97,6 @@ fn unknown_filters_make_the_verdict_undetermined() {
 }
 
 #[test]
-fn no_rule_means_implicit_deny() {
-    assert_eq!(
-        decide("(version 1)", "file-read-data", "/").verdict,
-        Verdict::ImplicitDeny
-    );
-}
-
-#[test]
 fn paths_below_home_or_a_mount_point_are_unknown() {
     use Verdict::{Allow, Deny};
     for (rules, subject, fallback) in [
@@ -173,4 +165,24 @@ fn filters_on_something_but_the_subject_are_unknown() {
             "{rules} {subject}"
         );
     }
+}
+
+#[test]
+fn with_filter_guards_its_rules() {
+    let source = r#"(deny default) (with-filter (uid 0) (allow file-read* (subpath "/a")))"#;
+    let answer = decide(source, "file-read-data", "/a/b");
+    assert_eq!(answer.verdict, Verdict::Undetermined);
+    assert_eq!(answer.fallback, Verdict::Deny);
+    assert_eq!(
+        decide(source, "file-read-data", "/c").verdict,
+        Verdict::Deny
+    );
+}
+
+#[test]
+fn no_rule_means_implicit_deny() {
+    assert_eq!(
+        decide("(version 1)", "file-read-data", "/").verdict,
+        Verdict::ImplicitDeny
+    );
 }

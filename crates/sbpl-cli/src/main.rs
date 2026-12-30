@@ -924,6 +924,33 @@ fn all_diagnostics(
     diagnostics
 }
 
+/// Where each line of a source starts, so that finding the line and column
+/// of many diagnostics does not read the source from the start each time.
+struct Lines<'a> {
+    source: &'a str,
+    starts: Vec<usize>,
+}
+
+impl<'a> Lines<'a> {
+    fn new(source: &'a str) -> Self {
+        let mut starts = vec![0];
+        starts.extend(source.match_indices('\n').map(|(at, _)| at + 1));
+        Self { source, starts }
+    }
+
+    /// The same as [`Span::line_col`] of a span starting at `offset`:
+    /// 1-based, the column in characters.
+    fn line_col(&self, offset: usize) -> (usize, usize) {
+        let line = self.starts.partition_point(|&start| start <= offset);
+        let start = self.starts[line - 1];
+        let column = self.source[start..]
+            .char_indices()
+            .take_while(|&(at, _)| start + at < offset)
+            .count();
+        (line, column + 1)
+    }
+}
+
 fn print_diagnostics_text(
     path: &Path,
     source: &str,
@@ -931,8 +958,9 @@ fn print_diagnostics_text(
     out: &mut impl Write,
 ) -> Result<(), CliError> {
     let name = display_path(path);
+    let lines = Lines::new(source);
     for diagnostic in diagnostics {
-        let (line, column) = diagnostic.span.line_col(source);
+        let (line, column) = lines.line_col(diagnostic.span.start);
         outln!(
             out,
             "{}:{}:{}: {}[{}]: {}",
@@ -948,10 +976,11 @@ fn print_diagnostics_text(
 }
 
 fn diagnostics_json(source: &str, diagnostics: &[Diagnostic]) -> Vec<Json> {
+    let lines = Lines::new(source);
     diagnostics
         .iter()
         .map(|diagnostic| {
-            let (line, column) = diagnostic.span.line_col(source);
+            let (line, column) = lines.line_col(diagnostic.span.start);
             json!({
                 "severity": diagnostic.severity.as_str(),
                 "code": diagnostic.code.as_str(),
@@ -971,4 +1000,23 @@ fn span_json(span: Span) -> Json {
     map.insert("start".into(), json!(span.start));
     map.insert("end".into(), json!(span.end));
     Json::Object(map)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Lines, Span};
+
+    #[test]
+    fn lines_agree_with_span_line_col() {
+        let source = "a\né😀\r\n\n x\u{1b}y\n";
+        let lines = Lines::new(source);
+        for offset in 0..=source.len() + 2 {
+            assert_eq!(
+                lines.line_col(offset),
+                Span::new(offset, offset).line_col(source),
+                "{offset}"
+            );
+        }
+        assert_eq!(Lines::new("").line_col(0), (1, 1));
+    }
 }

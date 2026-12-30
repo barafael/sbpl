@@ -64,7 +64,8 @@ async function launch() {
     "about:blank",
   ];
   for (const bin of findChrome()) {
-    const child = spawn(bin, args, { stdio: ["ignore", "ignore", "pipe"] });
+    // Its own process group, so that closing ends its helpers too.
+    const child = spawn(bin, args, { stdio: ["ignore", "ignore", "pipe"], detached: true });
     const url = await new Promise((resolve) => {
       let err = "";
       child.on("error", () => resolve(null));
@@ -78,9 +79,23 @@ async function launch() {
     if (url) {
       return {
         url,
-        close() {
-          child.kill();
-          rmSync(profile, { recursive: true, force: true });
+        // Chrome and its helpers write the profile while they shut down:
+        // end the whole group and wait for it before removing the directory.
+        async close() {
+          const alive = () => {
+            try {
+              process.kill(-child.pid, 0);
+              return true;
+            } catch {
+              return false;
+            }
+          };
+          if (alive()) process.kill(-child.pid, "SIGTERM");
+          for (let i = 0; i < 50 && alive(); i++) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+          if (alive()) process.kill(-child.pid, "SIGKILL");
+          rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
         },
       };
     }
@@ -526,7 +541,7 @@ async function main() {
     }
   } finally {
     cdp.ws.close();
-    browser.close();
+    await browser.close();
     server.close();
   }
   console.log(`${scenarios.length - failed} passed, ${failed} failed`);

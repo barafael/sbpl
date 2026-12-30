@@ -304,10 +304,28 @@ fn token_dump(tree: &SyntaxTree) -> String {
             format!(
                 "{}\t{start}\t{end}\t{}\n",
                 token.kind,
-                token.text(tree.source())
+                tsv_field(token.text(tree.source()))
             )
         })
         .collect()
+}
+
+/// `text` as one TSV field that reads back to `text`: a backslash, a tab, a
+/// newline and a carriage return become `\\`, `\t`, `\n` and `\r`, and any
+/// other control character `\u{…}`, so that a token is one row.
+fn tsv_field(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => out.push_str(&c.escape_unicode().to_string()),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 fn sexp_dump(tree: &SyntaxTree, node: &SyntaxNode) -> String {

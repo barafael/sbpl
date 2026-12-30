@@ -397,3 +397,38 @@ fn a_file_that_is_not_utf8_is_its_own_error() {
         "{record}"
     );
 }
+
+#[test]
+fn every_token_is_one_tsv_row() {
+    let source = "(allow\tx \"a\\\\b\nc\")\r\n; \u{1b}[2J\n";
+    let tokens = run_with_stdin(&["parse", "--tokens"], source);
+    assert!(tokens.status.success());
+    let text = stdout(&tokens);
+    let rows: Vec<Vec<&str>> = text.lines().map(|row| row.split('\t').collect()).collect();
+    assert!(rows.iter().all(|row| row.len() == 4), "{text}");
+    assert_eq!(rows.len(), sbpl::parse(source).tokens().len(), "{text}");
+    let unescape = |field: &str| {
+        let mut out = String::new();
+        let mut chars = field.chars();
+        while let Some(c) = chars.next() {
+            if c != '\\' {
+                out.push(c);
+                continue;
+            }
+            match chars.next() {
+                Some('t') => out.push('\t'),
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('u') => {
+                    let hex: String = chars.by_ref().skip(1).take_while(|&c| c != '}').collect();
+                    out.push(char::from_u32(u32::from_str_radix(&hex, 16).unwrap()).unwrap());
+                }
+                Some(other) => out.push(other),
+                None => {}
+            }
+        }
+        out
+    };
+    let joined: String = rows.iter().map(|row| unescape(row[3])).collect();
+    assert_eq!(joined, source);
+}

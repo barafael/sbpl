@@ -6,15 +6,13 @@ atom	1	8	version
 whitespace	8	9	 
 atom	9	10	1
 close-paren	10	11	)
-whitespace	11	12	
-
+whitespace	11	12	\n
 open-paren	12	13	(
 atom	13	17	deny
 whitespace	17	18	 
 atom	18	25	default
 close-paren	25	26	)
-whitespace	26	27	
-
+whitespace	26	27	\n
 open-paren	27	28	(
 atom	28	33	allow
 whitespace	33	34	 
@@ -26,8 +24,7 @@ whitespace	53	54
 string	54	69	"relative/path"
 close-paren	69	70	)
 close-paren	70	71	)
-whitespace	71	72	
-
+whitespace	71	72	\n
 open-paren	72	73	(
 atom	73	78	allow
 whitespace	78	79	 
@@ -39,8 +36,7 @@ whitespace	98	99
 string	99	117	"~/Library/Caches"
 close-paren	117	118	)
 close-paren	118	119	)
-whitespace	119	120	
-
+whitespace	119	120	\n
 open-paren	120	121	(
 atom	121	126	allow
 whitespace	126	127	 
@@ -52,20 +48,17 @@ whitespace	146	147
 string	147	162	"$HOME/Library"
 close-paren	162	163	)
 close-paren	163	164	)
-whitespace	164	165	
-
+whitespace	164	165	\n
 open-paren	165	166	(
 atom	166	171	allow
 whitespace	171	172	 
 atom	172	183	file-write*
-whitespace	183	186	
-  
+whitespace	183	186	\n  
 open-paren	186	187	(
 atom	187	194	literal
 whitespace	194	195	 
 string	195	204	"/tmp/ok"
 close-paren	204	205	)
 close-paren	205	206	)
-whitespace	206	207	
-
+whitespace	206	207	\n
 --- stderr

@@ -21,6 +21,5 @@ whitespace	66	67
 string	67	71	"/a"
 close-paren	71	72	)
 close-paren	72	73	)
-whitespace	73	74	
-
+whitespace	73	74	\n
 --- stderr

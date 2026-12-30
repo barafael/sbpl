@@ -6,15 +6,13 @@ atom	1	8	version
 whitespace	8	9	 
 atom	9	10	1
 close-paren	10	11	)
-whitespace	11	12	
-
+whitespace	11	12	\n
 open-paren	12	13	(
 atom	13	19	import
 whitespace	19	20	 
 string	20	29	"base.sb"
 close-paren	29	30	)
-whitespace	30	31	
-
+whitespace	30	31	\n
 open-paren	31	32	(
 atom	32	38	define
 whitespace	38	39	 
@@ -26,8 +24,7 @@ whitespace	50	51
 string	51	57	"HOME"
 close-paren	57	58	)
 close-paren	58	59	)
-whitespace	59	60	
-
+whitespace	59	60	\n
 open-paren	60	61	(
 atom	61	67	define
 whitespace	67	68	 
@@ -36,8 +33,7 @@ atom	69	78	read-path
 whitespace	78	79	 
 atom	79	85	suffix
 close-paren	85	86	)
-whitespace	86	89	
-  
+whitespace	86	89	\n  
 open-paren	89	90	(
 atom	90	103	string-append
 whitespace	103	104	 
@@ -48,8 +44,7 @@ whitespace	112	113
 atom	113	119	suffix
 close-paren	119	120	)
 close-paren	120	121	)
-whitespace	121	122	
-
+whitespace	121	122	\n
 open-paren	122	123	(
 atom	123	126	let
 whitespace	126	127	 
@@ -64,8 +59,7 @@ string	142	153	"CACHE_DIR"
 close-paren	153	154	)
 close-paren	154	155	)
 close-paren	155	156	)
-whitespace	156	159	
-  
+whitespace	156	159	\n  
 open-paren	159	160	(
 atom	160	165	allow
 whitespace	165	166	 
@@ -78,8 +72,7 @@ atom	186	191	cache
 close-paren	191	192	)
 close-paren	192	193	)
 close-paren	193	194	)
-whitespace	194	195	
-
+whitespace	194	195	\n
 open-paren	195	196	(
 atom	196	202	lambda
 whitespace	202	203	 
@@ -99,6 +92,5 @@ atom	237	241	path
 close-paren	241	242	)
 close-paren	242	243	)
 close-paren	243	244	)
-whitespace	244	245	
-
+whitespace	244	245	\n
 --- stderr

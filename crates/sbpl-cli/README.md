@@ -21,7 +21,9 @@ sbpl parse --tokens profile.sb
 
 Human output reports bytes, depth, top-level forms and diagnostics. `--json`
 emits `sbpl.parse/1`; `--sexp` prints the CST; `--tokens` prints one TSV row per
-token (`kind`, `start`, `end`, `text`), which is the lossless stream.
+token (`kind`, `start`, `end`, `text`), which is the lossless stream. In `text`,
+a backslash, tab, newline and carriage return are written `\\`, `\t`, `\n` and
+`\r`, and any other control character `\u{…}`.
 
 ### `fmt`
 

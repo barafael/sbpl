@@ -6,15 +6,13 @@ atom	1	8	version
 whitespace	8	9	 
 atom	9	10	1
 close-paren	10	11	)
-whitespace	11	12	
-
+whitespace	11	12	\n
 open-paren	12	13	(
 atom	13	17	deny
 whitespace	17	18	 
 atom	18	25	default
 close-paren	25	26	)
-whitespace	26	27	
-
+whitespace	26	27	\n
 open-paren	27	28	(
 atom	28	33	allow
 whitespace	33	34	 
@@ -26,6 +24,5 @@ whitespace	53	54
 string	54	73	"/no/final/newline"
 close-paren	73	74	)
 close-paren	74	75	)
-whitespace	75	76	
-
+whitespace	75	76	\n
 --- stderr

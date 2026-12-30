@@ -6,15 +6,13 @@ atom	1	8	version
 whitespace	8	9	 
 atom	9	10	1
 close-paren	10	11	)
-whitespace	11	13	
-
+whitespace	11	13	\r\n
 open-paren	13	14	(
 atom	14	18	deny
 whitespace	18	19	 
 atom	19	26	default
 close-paren	26	27	)
-whitespace	27	29	
-
+whitespace	27	29	\r\n
 open-paren	29	30	(
 atom	30	35	allow
 whitespace	35	36	 
@@ -26,6 +24,5 @@ whitespace	55	56
 string	56	62	"/tmp"
 close-paren	62	63	)
 close-paren	63	64	)
-whitespace	64	66	
-
+whitespace	64	66	\r\n
 --- stderr

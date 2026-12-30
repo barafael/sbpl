@@ -6,15 +6,13 @@ atom	1	8	version
 whitespace	8	9	 
 atom	9	10	2
 close-paren	10	11	)
-whitespace	11	12	
-
+whitespace	11	12	\n
 open-paren	12	13	(
 atom	13	18	allow
 whitespace	18	19	 
 atom	19	26	default
 close-paren	26	27	)
-whitespace	27	28	
-
+whitespace	27	28	\n
 open-paren	28	29	(
 atom	29	34	allow
 whitespace	34	35	 
@@ -34,8 +32,7 @@ whitespace	89	90
 string	90	94	"/a"
 close-paren	94	95	)
 close-paren	95	96	)
-whitespace	96	97	
-
+whitespace	96	97	\n
 open-paren	97	98	(
 atom	98	103	allow
 whitespace	103	104	 
@@ -53,8 +50,7 @@ whitespace	135	136
 atom	136	142	report
 close-paren	142	143	)
 close-paren	143	144	)
-whitespace	144	145	
-
+whitespace	144	145	\n
 open-paren	145	146	(
 atom	146	150	deny
 whitespace	150	151	 
@@ -66,8 +62,7 @@ close-paren	167	168	)
 whitespace	168	169	 
 atom	169	180	file-write*
 close-paren	180	181	)
-whitespace	181	182	
-
+whitespace	181	182	\n
 open-paren	182	183	(
 atom	183	191	delegate
 whitespace	191	192	 
@@ -85,6 +80,5 @@ whitespace	229	230
 string	230	234	"/c"
 close-paren	234	235	)
 close-paren	235	236	)
-whitespace	236	237	
-
+whitespace	236	237	\n
 --- stderr

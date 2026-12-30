@@ -124,6 +124,20 @@ fn modifier_only_change_does_not_change_privilege() {
 }
 
 #[test]
+fn no_sandbox_changes_privilege() {
+    let sandboxed = r#"(deny default) (allow process-exec (literal "/bin/ls"))"#;
+    let unsandboxed =
+        r#"(deny default) (allow process-exec (literal "/bin/ls") (with no-sandbox))"#;
+    let result = compare(sandboxed, unsandboxed);
+    assert_eq!(result.changed.len(), 1);
+    assert_eq!(result.privilege, Privilege::Increased);
+    assert_eq!(
+        compare(unsandboxed, sandboxed).privilege,
+        Privilege::Decreased
+    );
+}
+
+#[test]
 fn both_increases_and_decreases_are_mixed() {
     let old = r#"(deny default) (allow file-read* (subpath "/a"))"#;
     let new = r#"(deny default) (allow mach-lookup (global-name "x"))"#;

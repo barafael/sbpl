@@ -180,7 +180,8 @@ none, so only a move past such a rule with another effect is reported as
 reordered (`sbpl::ops::precedence` says which rule wins). It reports added,
 removed, changed and reordered rules and a coarse privilege direction
 (`increased`, `decreased`, `mixed`, `unchanged`). Filter-set changes on a paired
-rule count toward the direction; a pure replacement is `mixed`. This is a
+rule count toward the direction, and so does an `allow` rule gaining or losing
+`(with no-sandbox)`; a pure replacement is `mixed`. This is a
 review aid, not a kernel-semantics proof.
 
 ## Corpus and fixtures

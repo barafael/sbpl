@@ -62,6 +62,13 @@ impl RuleSignature {
     pub fn is_deny(&self) -> bool {
         self.effect == Effect::Deny
     }
+
+    /// Whether the rule has `(with no-sandbox)`.
+    fn unsandboxed(&self) -> bool {
+        self.modifiers
+            .iter()
+            .any(|m| m.split(' ').next() == Some("no-sandbox"))
+    }
 }
 
 impl fmt::Display for RuleSignature {
@@ -230,6 +237,12 @@ pub fn diff(old: &Analysis, new: &Analysis) -> RuleDiff {
             Effect::Allow | Effect::Delegate => {
                 increased |= widened;
                 decreased |= narrowed;
+                // What the rule allows then runs outside the sandbox.
+                match (change.before.unsandboxed(), change.after.unsandboxed()) {
+                    (false, true) => increased = true,
+                    (true, false) => decreased = true,
+                    _ => {}
+                }
             }
             Effect::Deny => {
                 decreased |= widened;

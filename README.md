@@ -119,7 +119,8 @@ find . -name '*.sb' | sbpl batch --mode lint   # NDJSON, one process
 ```
 
 Exit codes are stable: `0` clean, `1` diagnostics or changes, `2` usage or I/O
-error. Machine-readable output always includes a `schema` string
+error, `141` output closed (as `head` does), the status of a program `SIGPIPE`
+ends. Machine-readable output always includes a `schema` string
 (`sbpl.parse/1`, `sbpl.analyze/1`, `sbpl.lint/1`, `sbpl.diff/1`,
 `sbpl.format/1`, `sbpl.ops/1`, `sbpl.batch/1`).
 

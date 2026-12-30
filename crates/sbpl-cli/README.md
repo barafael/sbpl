@@ -112,6 +112,7 @@ for warnings when `--deny-warnings` is set.
 | 0 | clean |
 | 1 | diagnostics, formatting changes or profile differences |
 | 2 | usage or I/O error |
+| 141 | the reader of the output went away, as `head` does; nothing is reported |
 
 ## Schemas
 

@@ -13,6 +13,23 @@ use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::{json, Map, Value as Json};
 
 use crate::error::CliError;
+
+/// `writeln!` to the command's output; a failure is a [`CliError`].
+macro_rules! outln {
+    ($out:expr) => {
+        writeln!($out).map_err(CliError::stdout)
+    };
+    ($out:expr, $($arg:tt)*) => {
+        writeln!($out, $($arg)*).map_err(CliError::stdout)
+    };
+}
+
+/// `write!` to the command's output; a failure is a [`CliError`].
+macro_rules! out {
+    ($out:expr, $($arg:tt)*) => {
+        write!($out, $($arg)*).map_err(CliError::stdout)
+    };
+}
 use sbpl::diff::{diff, RuleDiff};
 use sbpl::format::{format, FormatOptions, Style};
 use sbpl::lint::{lint, LintOptions};
@@ -24,7 +41,7 @@ use sbpl::syntax::{Diagnostic, Severity, Span, SyntaxNode, SyntaxTree};
     name = "sbpl",
     version,
     about = "Lossless syntax and operation toolkit for Apple Sandbox Profile Language",
-    after_help = "Exit codes: 0 clean, 1 diagnostics or changes, 2 usage or I/O error."
+    after_help = "Exit codes: 0 clean, 1 diagnostics or changes, 2 usage or I/O error,\n141 output closed (as by `head`)."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -181,33 +198,50 @@ mod schema {
     pub const DIFF: &str = "sbpl.diff/1";
 }
 
+/// The status of a program that `SIGPIPE` ends, 128 + 13, as `cat` or `grep`
+/// report it when their reader goes away.
+const EXIT_OUTPUT_CLOSED: u8 = 141;
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match run(cli.command) {
         Ok(code) => ExitCode::from(code),
+        Err(CliError::OutputClosed) => ExitCode::from(EXIT_OUTPUT_CLOSED),
         Err(err) => {
-            eprintln!("sbpl: {}", err.report());
+            // Nothing is left to tell if stderr fails too.
+            let _ = writeln!(io::stderr(), "sbpl: {}", err.report());
             ExitCode::from(2)
         }
     }
 }
 
 fn run(command: Command) -> Result<u8, CliError> {
+    let stdout = io::stdout();
+    let mut out = io::BufWriter::new(stdout.lock());
+    let status = dispatch(command, &mut out);
+    // Flush before an error is reported, so it follows the output it ends.
+    let flushed = out.flush().map_err(CliError::stdout);
+    let status = status?;
+    flushed?;
+    Ok(status)
+}
+
+fn dispatch(command: Command, out: &mut impl Write) -> Result<u8, CliError> {
     match command {
-        Command::Parse(args) => parse_command(args),
-        Command::Fmt(args) => fmt_command(args),
-        Command::Lint(args) => lint_command(args),
-        Command::Ops(args) => ops_command(args),
-        Command::Diff(args) => diff_command(args),
-        Command::Explain(args) => explain_command(args),
-        Command::Batch(args) => batch_command(args),
+        Command::Parse(args) => parse_command(args, out),
+        Command::Fmt(args) => fmt_command(args, out),
+        Command::Lint(args) => lint_command(args, out),
+        Command::Ops(args) => ops_command(args, out),
+        Command::Diff(args) => diff_command(args, out),
+        Command::Explain(args) => explain_command(args, out),
+        Command::Batch(args) => batch_command(args, out),
     }
 }
 
 // ---------------------------------------------------------------------------
 // parse
 
-fn parse_command(args: ParseArgs) -> Result<u8, CliError> {
+fn parse_command(args: ParseArgs, out: &mut impl Write) -> Result<u8, CliError> {
     let files = default_files(args.files);
     let mut status = 0u8;
     let mut envelope = Vec::new();
@@ -219,32 +253,33 @@ fn parse_command(args: ParseArgs) -> Result<u8, CliError> {
             status = 1;
         }
         if args.tokens {
-            print!("{}", token_dump(&tree));
+            out!(out, "{}", token_dump(&tree))?;
         } else if args.sexp {
-            print!("{}", sexp_dump(&tree, &tree.root));
-            println!();
+            out!(out, "{}", sexp_dump(&tree, &tree.root))?;
+            outln!(out)?;
         } else if args.json {
             envelope.push(parse_json(file, &source, &tree));
         } else {
-            println!(
+            outln!(
+                out,
                 "{}: {} bytes, depth {}, {} top-level forms, {} diagnostic(s)",
                 display_path(file),
                 source.len(),
                 tree.depth(),
                 tree.root.children.len(),
                 tree.diagnostics.len()
-            );
-            print_diagnostics_text(file, &source, &tree.diagnostics);
+            )?;
+            print_diagnostics_text(file, &source, &tree.diagnostics, out)?;
         }
     }
 
     if args.json {
-        let out = json!({
+        let record = json!({
             "schema": schema::PARSE,
             "version": sbpl::VERSION,
             "files": envelope,
         });
-        println!("{out}");
+        outln!(out, "{record}")?;
     }
     Ok(status)
 }
@@ -314,7 +349,7 @@ fn sexp_dump(tree: &SyntaxTree, node: &SyntaxNode) -> String {
 // ---------------------------------------------------------------------------
 // fmt
 
-fn fmt_command(args: FmtArgs) -> Result<u8, CliError> {
+fn fmt_command(args: FmtArgs, out: &mut impl Write) -> Result<u8, CliError> {
     let files = default_files(args.files);
     let options = FormatOptions::default()
         .with_style(args.style.into())
@@ -327,7 +362,8 @@ fn fmt_command(args: FmtArgs) -> Result<u8, CliError> {
         let formatted = format(&tree, &options);
         if args.check {
             if formatted != source {
-                eprintln!("{}: not formatted", display_path(file));
+                writeln!(io::stderr(), "{}: not formatted", display_path(file))
+                    .map_err(CliError::stderr)?;
                 status = 1;
             }
         } else if args.write {
@@ -339,7 +375,7 @@ fn fmt_command(args: FmtArgs) -> Result<u8, CliError> {
                 source,
             })?;
         } else {
-            print!("{formatted}");
+            out!(out, "{formatted}")?;
         }
     }
     Ok(status)
@@ -348,7 +384,7 @@ fn fmt_command(args: FmtArgs) -> Result<u8, CliError> {
 // ---------------------------------------------------------------------------
 // lint
 
-fn lint_command(args: LintArgs) -> Result<u8, CliError> {
+fn lint_command(args: LintArgs, out: &mut impl Write) -> Result<u8, CliError> {
     let files = default_files(args.files);
     let mut options = LintOptions::default();
     if args.no_info {
@@ -375,19 +411,20 @@ fn lint_command(args: LintArgs) -> Result<u8, CliError> {
                 "complete": analysis.complete(),
                 "diagnostics": diagnostics_json(&source, &diagnostics),
             })),
-            LintFormat::Text => print_diagnostics_text(file, &source, &diagnostics),
+            LintFormat::Text => print_diagnostics_text(file, &source, &diagnostics, out)?,
         }
     }
 
     if matches!(args.format, LintFormat::Json) {
-        println!(
+        outln!(
+            out,
             "{}",
             json!({
                 "schema": schema::LINT,
                 "version": sbpl::VERSION,
                 "files": envelope,
             })
-        );
+        )?;
     }
     Ok(status)
 }
@@ -395,13 +432,14 @@ fn lint_command(args: LintArgs) -> Result<u8, CliError> {
 // ---------------------------------------------------------------------------
 // ops
 
-fn ops_command(args: OpsArgs) -> Result<u8, CliError> {
+fn ops_command(args: OpsArgs, out: &mut impl Write) -> Result<u8, CliError> {
     if let Some(name) = &args.lookup {
         let Some(info) = ops::registry::lookup_operation(name) else {
             return Err(CliError::UnknownOperation(name.clone()));
         };
         if args.json {
-            println!(
+            outln!(
+                out,
                 "{}",
                 json!({
                     "schema": "sbpl.ops/1",
@@ -413,16 +451,17 @@ fn ops_command(args: OpsArgs) -> Result<u8, CliError> {
                         "filters": info.filters,
                     }
                 })
-            );
+            )?;
         } else {
-            println!("name:      {}", info.name);
-            println!(
+            outln!(out, "name:      {}", info.name)?;
+            outln!(
+                out,
                 "family:    {}",
                 ops::registry::family_of(info.name).as_str()
-            );
-            println!("wildcard:  {}", info.name.ends_with('*'));
-            println!("observed:  {}", info.observed);
-            println!("filters:   {}", info.filters.join(", "));
+            )?;
+            outln!(out, "wildcard:  {}", info.name.ends_with('*'))?;
+            outln!(out, "observed:  {}", info.observed)?;
+            outln!(out, "filters:   {}", info.filters.join(", "))?;
         }
         return Ok(0);
     }
@@ -440,17 +479,18 @@ fn ops_command(args: OpsArgs) -> Result<u8, CliError> {
             }
         }
         if args.json {
-            println!(
+            outln!(
+                out,
                 "{}",
                 json!({
                     "schema": "sbpl.ops/1",
                     "path": display_path(file),
                     "unregistered": unknown,
                 })
-            );
+            )?;
         } else {
             for name in &unknown {
-                println!("{name}");
+                outln!(out, "{name}")?;
             }
         }
         return Ok(if unknown.is_empty() { 0 } else { 1 });
@@ -470,7 +510,8 @@ fn ops_command(args: OpsArgs) -> Result<u8, CliError> {
                 })
             })
             .collect();
-        println!(
+        outln!(
+            out,
             "{}",
             json!({
                 "schema": "sbpl.ops/1",
@@ -481,16 +522,17 @@ fn ops_command(args: OpsArgs) -> Result<u8, CliError> {
                     "observed": f.observed,
                 })).collect::<Vec<_>>(),
             })
-        );
+        )?;
     } else {
         for info in ops::registry::operations() {
-            println!(
+            outln!(
+                out,
                 "{:<40} {:<8} {:>8}  {}",
                 info.name,
                 ops::registry::family_of(info.name).as_str(),
                 info.observed,
                 info.filters.join(",")
-            );
+            )?;
         }
     }
     Ok(0)
@@ -499,7 +541,7 @@ fn ops_command(args: OpsArgs) -> Result<u8, CliError> {
 // ---------------------------------------------------------------------------
 // diff
 
-fn diff_command(args: DiffArgs) -> Result<u8, CliError> {
+fn diff_command(args: DiffArgs, out: &mut impl Write) -> Result<u8, CliError> {
     let old_source = read_input(&args.old)?;
     let new_source = read_input(&args.new)?;
     let old_analysis = ops::analyze(&sbpl::parse(&old_source));
@@ -507,7 +549,8 @@ fn diff_command(args: DiffArgs) -> Result<u8, CliError> {
     let result = diff(&old_analysis, &new_analysis);
 
     if args.json {
-        println!(
+        outln!(
+            out,
             "{}",
             json!({
                 "schema": schema::DIFF,
@@ -527,9 +570,9 @@ fn diff_command(args: DiffArgs) -> Result<u8, CliError> {
                     "winner": r.winner.signature.to_string(),
                 })).collect::<Vec<_>>(),
             })
-        );
+        )?;
     } else {
-        print_diff(&result);
+        print_diff(&result, out)?;
     }
 
     if args.exit_zero || result.is_empty() {
@@ -539,8 +582,9 @@ fn diff_command(args: DiffArgs) -> Result<u8, CliError> {
     }
 }
 
-fn print_diff(result: &RuleDiff) {
-    println!(
+fn print_diff(result: &RuleDiff, out: &mut impl Write) -> Result<(), CliError> {
+    outln!(
+        out,
         "privilege: {}  unchanged: {}  added: {}  removed: {}  changed: {}  reordered: {}",
         result.privilege,
         result.unchanged,
@@ -548,27 +592,28 @@ fn print_diff(result: &RuleDiff) {
         result.removed.len(),
         result.changed.len(),
         result.reordered.len()
-    );
+    )?;
     for added in &result.added {
-        println!("+ {}", added.signature);
+        outln!(out, "+ {}", added.signature)?;
     }
     for removed in &result.removed {
-        println!("- {}", removed.signature);
+        outln!(out, "- {}", removed.signature)?;
     }
     for changed in &result.changed {
-        println!("~ before: {}", changed.before);
-        println!("  after:  {}", changed.after);
+        outln!(out, "~ before: {}", changed.before)?;
+        outln!(out, "  after:  {}", changed.after)?;
     }
     for reordered in &result.reordered {
-        println!("> moved after: {}", reordered.overridden.signature);
-        println!("  now wins:    {}", reordered.winner.signature);
+        outln!(out, "> moved after: {}", reordered.overridden.signature)?;
+        outln!(out, "  now wins:    {}", reordered.winner.signature)?;
     }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
 // explain
 
-fn explain_command(args: ExplainArgs) -> Result<u8, CliError> {
+fn explain_command(args: ExplainArgs, out: &mut impl Write) -> Result<u8, CliError> {
     let source = read_input(&args.file)?;
     let tree = sbpl::parse(&source);
     let analysis = ops::analyze(&tree);
@@ -604,7 +649,8 @@ fn explain_command(args: ExplainArgs) -> Result<u8, CliError> {
     }
 
     if args.json {
-        println!(
+        outln!(
+            out,
             "{}",
             json!({
                 "schema": schema::ANALYZE,
@@ -633,48 +679,52 @@ fn explain_command(args: ExplainArgs) -> Result<u8, CliError> {
                 })).collect::<Vec<_>>(),
                 "diagnostics": diagnostics_json(&source, &diagnostics),
             })
-        );
+        )?;
     } else {
-        println!("path:       {}", display_path(&args.file));
-        println!(
+        outln!(out, "path:       {}", display_path(&args.file))?;
+        outln!(
+            out,
             "version:    {}",
             analysis
                 .versions
                 .first()
                 .map(|v| v.value.as_str())
                 .unwrap_or("(none)")
-        );
-        println!("complete:   {}", analysis.complete());
-        println!("rules:      {}", analysis.rules.len());
-        println!(
+        )?;
+        outln!(out, "complete:   {}", analysis.complete())?;
+        outln!(out, "rules:      {}", analysis.rules.len())?;
+        outln!(
+            out,
             "effects:    allow {}  deny {}  delegate {}",
             analysis.rules_with_effect(Effect::Allow).count(),
             analysis.rules_with_effect(Effect::Deny).count(),
             analysis.rules_with_effect(Effect::Delegate).count()
-        );
-        println!(
+        )?;
+        outln!(
+            out,
             "defaults:   allow {}  deny {}",
             analysis.has_rule(Effect::Allow, true),
             analysis.has_rule(Effect::Deny, true)
-        );
-        println!("operations: {}", analysis.operation_names().count());
+        )?;
+        outln!(out, "operations: {}", analysis.operation_names().count())?;
         for (family, count) in &family_counts {
-            println!("  {:<8} {count}", family.as_str());
+            outln!(out, "  {:<8} {count}", family.as_str())?;
         }
         if !analysis.dynamics.is_empty() {
-            println!("dynamic constructs:");
+            outln!(out, "dynamic constructs:")?;
             for dynamic in &analysis.dynamics {
-                println!(
+                outln!(
+                    out,
                     "  {:<14} bytes {}..{}",
                     dynamic.kind.as_str(),
                     dynamic.span.start,
                     dynamic.span.end
-                );
+                )?;
             }
         }
         if !diagnostics.is_empty() {
-            println!("diagnostics:");
-            print_diagnostics_text(&args.file, &source, &diagnostics);
+            outln!(out, "diagnostics:")?;
+            print_diagnostics_text(&args.file, &source, &diagnostics, out)?;
         }
     }
     Ok(status)
@@ -683,22 +733,12 @@ fn explain_command(args: ExplainArgs) -> Result<u8, CliError> {
 // ---------------------------------------------------------------------------
 // batch
 
-fn batch_command(args: BatchArgs) -> Result<u8, CliError> {
-    let list = match args.paths_from {
-        Some(path) => {
-            std::fs::read_to_string(&path).map_err(|source| CliError::ReadFile { path, source })?
-        }
-        None => {
-            let mut buffer = String::new();
-            io::stdin()
-                .read_to_string(&mut buffer)
-                .map_err(CliError::ReadStdin)?;
-            buffer
-        }
+fn batch_command(args: BatchArgs, out: &mut impl Write) -> Result<u8, CliError> {
+    let list = match &args.paths_from {
+        Some(path) => read_file(path)?,
+        None => read_stdin()?,
     };
 
-    let stdout = io::stdout();
-    let mut out = io::BufWriter::new(stdout.lock());
     let mut status = 0u8;
     for line in list.lines() {
         let line = line.trim();
@@ -706,16 +746,16 @@ fn batch_command(args: BatchArgs) -> Result<u8, CliError> {
             continue;
         }
         let path = PathBuf::from(line);
-        let source = match std::fs::read_to_string(&path) {
+        let source = match read_file(&path) {
             Ok(source) => source,
             Err(err) => {
                 let record = json!({
                     "schema": "sbpl.batch/1",
                     "path": line,
                     "ok": false,
-                    "error": err.to_string(),
+                    "error": err.report(),
                 });
-                writeln!(out, "{record}").map_err(CliError::WriteOutput)?;
+                outln!(out, "{record}")?;
                 status = 1;
                 continue;
             }
@@ -765,9 +805,8 @@ fn batch_command(args: BatchArgs) -> Result<u8, CliError> {
         if tree.has_errors() {
             status = 1;
         }
-        writeln!(out, "{record}").map_err(CliError::WriteOutput)?;
+        outln!(out, "{record}")?;
     }
-    out.flush().map_err(CliError::WriteOutput)?;
     Ok(status)
 }
 
@@ -784,17 +823,29 @@ fn default_files(files: Vec<PathBuf>) -> Vec<PathBuf> {
 
 fn read_input(path: &Path) -> Result<String, CliError> {
     if path == Path::new("-") {
-        let mut buffer = String::new();
-        io::stdin()
-            .read_to_string(&mut buffer)
-            .map_err(CliError::ReadStdin)?;
-        Ok(buffer)
+        read_stdin()
     } else {
-        std::fs::read_to_string(path).map_err(|source| CliError::ReadFile {
-            path: path.to_path_buf(),
-            source,
-        })
+        read_file(path)
     }
+}
+
+fn read_stdin() -> Result<String, CliError> {
+    let mut bytes = Vec::new();
+    io::stdin()
+        .read_to_end(&mut bytes)
+        .map_err(CliError::ReadStdin)?;
+    String::from_utf8(bytes).map_err(CliError::StdinNotUtf8)
+}
+
+fn read_file(path: &Path) -> Result<String, CliError> {
+    let bytes = std::fs::read(path).map_err(|source| CliError::ReadFile {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    String::from_utf8(bytes).map_err(|source| CliError::FileNotUtf8 {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 fn display_path(path: &Path) -> String {
@@ -829,15 +880,27 @@ fn all_diagnostics(
     diagnostics
 }
 
-fn print_diagnostics_text(path: &Path, source: &str, diagnostics: &[Diagnostic]) {
+fn print_diagnostics_text(
+    path: &Path,
+    source: &str,
+    diagnostics: &[Diagnostic],
+    out: &mut impl Write,
+) -> Result<(), CliError> {
     let name = display_path(path);
     for diagnostic in diagnostics {
         let (line, column) = diagnostic.span.line_col(source);
-        println!(
+        outln!(
+            out,
             "{}:{}:{}: {}[{}]: {}",
-            name, line, column, diagnostic.severity, diagnostic.code, diagnostic.message
-        );
+            name,
+            line,
+            column,
+            diagnostic.severity,
+            diagnostic.code,
+            diagnostic.message
+        )?;
     }
+    Ok(())
 }
 
 fn diagnostics_json(source: &str, diagnostics: &[Diagnostic]) -> Vec<Json> {

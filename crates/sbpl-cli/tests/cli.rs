@@ -353,3 +353,47 @@ fn io_errors_report_the_source_chain_and_exit_2() {
         "sbpl: unknown operation `no-such-operation`"
     );
 }
+
+#[test]
+fn a_closed_output_ends_quietly() {
+    // More output than a pipe holds, to a reader that is already gone.
+    let profile = "(allow file-read* (literal \"/a\"))\n".repeat(20_000);
+    let mut child = Command::new(bin())
+        .args(["fmt", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(profile.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(141), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+}
+
+#[test]
+fn a_file_that_is_not_utf8_is_its_own_error() {
+    let file = temp_dir("not-utf8").join("latin1.sb");
+    fs::write(&file, b"(allow file-read* (literal \"/caf\xe9\"))\n").unwrap();
+    let output = run(&["lint", file.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(2));
+    let message = stderr(&output);
+    assert!(
+        message.starts_with(&format!("sbpl: {} is not UTF-8: ", file.display())),
+        "{message}"
+    );
+
+    let output = run_with_stdin(&["batch"], file.to_str().unwrap());
+    let record: serde_json::Value = serde_json::from_str(stdout(&output).trim()).unwrap();
+    assert_eq!(record["ok"], false);
+    assert!(
+        record["error"].as_str().unwrap().contains("is not UTF-8"),
+        "{record}"
+    );
+}

@@ -103,3 +103,74 @@ fn no_rule_means_implicit_deny() {
         Verdict::ImplicitDeny
     );
 }
+
+#[test]
+fn paths_below_home_or_a_mount_point_are_unknown() {
+    use Verdict::{Allow, Deny};
+    for (rules, subject, fallback) in [
+        // `~/.ssh/id_rsa`, which the rule denies for a user whose home it is.
+        (
+            r#"(allow default) (deny file-read* (home-subpath "/.ssh"))"#,
+            "/Users/me/.ssh/id_rsa",
+            Allow,
+        ),
+        // Not `/.ssh` itself, which the rule does not name.
+        (
+            r#"(allow default) (deny file-read* (home-subpath "/.ssh"))"#,
+            "/.ssh",
+            Allow,
+        ),
+        (
+            r#"(deny default) (allow file-read* (home-literal "/x"))"#,
+            "/x",
+            Deny,
+        ),
+        (
+            r#"(deny default) (allow file-read* (home-prefix "/Lib"))"#,
+            "/Library",
+            Deny,
+        ),
+        #[cfg(feature = "regex")]
+        (
+            r##"(deny default) (allow file-read* (mount-relative-regex #"^/x$"))"##,
+            "/x",
+            Deny,
+        ),
+    ] {
+        let answer = decide(rules, "file-read-data", subject);
+        assert_eq!(answer.verdict, Verdict::Undetermined, "{rules} {subject}");
+        assert_eq!(answer.fallback, fallback, "{rules} {subject}");
+    }
+}
+
+#[test]
+fn filters_on_something_but_the_subject_are_unknown() {
+    for (rules, operation, subject) in [
+        (
+            r#"(allow default) (deny file-read* (entitlement-is-present "com.apple.x"))"#,
+            "file-read-data",
+            "/etc/hosts",
+        ),
+        (
+            r#"(deny default) (allow file-read* (extension "com.apple.app-sandbox.read"))"#,
+            "file-read-data",
+            "/Users/me/a",
+        ),
+        (
+            r#"(deny default) (allow mach-lookup (signing-identifier "com.x"))"#,
+            "mach-lookup",
+            "com.apple.y",
+        ),
+        (
+            r#"(allow default) (deny file-write-xattr (xattr "com.apple.quarantine"))"#,
+            "file-write-xattr",
+            "/tmp/a",
+        ),
+    ] {
+        assert_eq!(
+            decide(rules, operation, subject).verdict,
+            Verdict::Undetermined,
+            "{rules} {subject}"
+        );
+    }
+}

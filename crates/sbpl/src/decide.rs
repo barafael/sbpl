@@ -15,10 +15,12 @@
 //!   case counts. Names match exactly.
 //!
 //! Matching has three outcomes: a filter whose argument is not known before
-//! the profile runs (`(param …)`, entitlements, vnode types, …) matches
-//! [`Truth::Unknown`]. An unknown rule stronger than the deciding one makes
-//! the verdict [`Verdict::Undetermined`]. Regex filters are evaluated with the
-//! `regex` feature, and are unknown without it.
+//! the profile runs (`(param …)`, vnode types, …), or that tests something
+//! other than the subject (entitlements, sandbox extensions, paths below the
+//! home directory, …), matches [`Truth::Unknown`]. An unknown rule stronger
+//! than the deciding one makes the verdict [`Verdict::Undetermined`]. Regex
+//! filters are evaluated with the `regex` feature, and are unknown without
+//! it.
 //!
 //! The kernel is the authority: this is a reading aid. A profile that is not
 //! [complete](Analysis::complete) may have rules this cannot see.
@@ -268,6 +270,9 @@ fn read_filter<'a>(filter: &'a Filter, subject: &str, out: &mut Vec<FilterMatch<
 }
 
 fn read_arg(filter: &str, arg: &Value, subject: &str) -> Truth {
+    if !reads_subject(filter) {
+        return Truth::Unknown;
+    }
     match (&arg.kind, filter) {
         (ValueKind::Regex(pattern), name) => regex_match(name, &pattern.decoded, subject),
         (ValueKind::String(pattern), name) if registry::is_regex_filter(name) => {
@@ -291,6 +296,41 @@ fn read_arg(filter: &str, arg: &Value, subject: &str) -> Truth {
         }
         _ => Truth::Unknown,
     }
+}
+
+/// Whether `filter` tests the subject itself: an absolute path for the path
+/// filters, a name for the name filters, and their `-prefix` and `-regex`
+/// forms. Any other filter tests what only the running profile knows: an
+/// entitlement, a sandbox extension, the signing identity, or a path below
+/// the home directory or a mount point (`home-subpath`,
+/// `mount-relative-regex`, …).
+fn reads_subject(filter: &str) -> bool {
+    let base = filter
+        .strip_suffix("-prefix")
+        .or_else(|| filter.strip_suffix("-regex"))
+        .unwrap_or(filter);
+    matches!(
+        base,
+        "literal"
+            | "subpath"
+            | "prefix"
+            | "regex"
+            | "path"
+            | "process-path"
+            | "global-name"
+            | "local-name"
+            | "xpc-service-name"
+            | "sysctl-name"
+            | "preference-domain"
+            | "ipc-posix-name"
+            | "iokit-user-client-class"
+            | "iokit-registry-entry-class"
+            | "right-name"
+            | "notification-name"
+            | "appleevent-destination"
+            | "nvram-variable"
+            | "kext-bundle-id"
+    )
 }
 
 fn is_path_filter(name: &str) -> bool {

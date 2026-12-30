@@ -25,6 +25,9 @@ token (`kind`, `start`, `end`, `text`), which is the lossless stream. In `text`,
 a backslash, tab, newline and carriage return are written `\\`, `\t`, `\n` and
 `\r`, and any other control character `\u{…}`.
 
+Text output shows control characters from a profile as `\u{…}`, so linting
+an untrusted profile cannot send escape sequences to the terminal.
+
 ### `fmt`
 
 ```sh

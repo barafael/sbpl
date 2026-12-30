@@ -328,6 +328,25 @@ fn tsv_field(text: &str) -> String {
     out
 }
 
+/// `text` from a profile, for a terminal: control characters become
+/// `\u{…}`, so a profile cannot move the cursor, recolour the terminal or
+/// start a line that looks like a diagnostic of its own.
+fn shown(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains(char::is_control) {
+        return text.into();
+    }
+    text.chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_unicode().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect::<String>()
+        .into()
+}
+
 fn sexp_dump(tree: &SyntaxTree, node: &SyntaxNode) -> String {
     let source = tree.source();
     match &node.kind {
@@ -508,7 +527,7 @@ fn ops_command(args: OpsArgs, out: &mut impl Write) -> Result<u8, CliError> {
             )?;
         } else {
             for name in &unknown {
-                outln!(out, "{name}")?;
+                outln!(out, "{}", shown(name))?;
             }
         }
         return Ok(if unknown.is_empty() { 0 } else { 1 });
@@ -611,19 +630,24 @@ fn print_diff(result: &RuleDiff, out: &mut impl Write) -> Result<(), CliError> {
         result.changed.len(),
         result.reordered.len()
     )?;
+    let rule = |signature: &sbpl::diff::RuleSignature| shown(&signature.to_string()).into_owned();
     for added in &result.added {
-        outln!(out, "+ {}", added.signature)?;
+        outln!(out, "+ {}", rule(&added.signature))?;
     }
     for removed in &result.removed {
-        outln!(out, "- {}", removed.signature)?;
+        outln!(out, "- {}", rule(&removed.signature))?;
     }
     for changed in &result.changed {
-        outln!(out, "~ before: {}", changed.before)?;
-        outln!(out, "  after:  {}", changed.after)?;
+        outln!(out, "~ before: {}", rule(&changed.before))?;
+        outln!(out, "  after:  {}", rule(&changed.after))?;
     }
     for reordered in &result.reordered {
-        outln!(out, "> moved after: {}", reordered.overridden.signature)?;
-        outln!(out, "  now wins:    {}", reordered.winner.signature)?;
+        outln!(
+            out,
+            "> moved after: {}",
+            rule(&reordered.overridden.signature)
+        )?;
+        outln!(out, "  now wins:    {}", rule(&reordered.winner.signature))?;
     }
     Ok(())
 }
@@ -703,11 +727,13 @@ fn explain_command(args: ExplainArgs, out: &mut impl Write) -> Result<u8, CliErr
         outln!(
             out,
             "version:    {}",
-            analysis
-                .versions
-                .first()
-                .map(|v| v.value.as_str())
-                .unwrap_or("(none)")
+            shown(
+                analysis
+                    .versions
+                    .first()
+                    .map(|v| v.value.as_str())
+                    .unwrap_or("(none)")
+            )
         )?;
         outln!(out, "complete:   {}", analysis.complete())?;
         outln!(out, "rules:      {}", analysis.rules.len())?;
@@ -915,7 +941,7 @@ fn print_diagnostics_text(
             column,
             diagnostic.severity,
             diagnostic.code,
-            diagnostic.message
+            shown(&diagnostic.message)
         )?;
     }
     Ok(())

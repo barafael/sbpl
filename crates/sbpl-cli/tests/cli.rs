@@ -432,3 +432,22 @@ fn every_token_is_one_tsv_row() {
     let joined: String = rows.iter().map(|row| unescape(row[3])).collect();
     assert_eq!(joined, source);
 }
+
+#[test]
+fn text_output_shows_control_characters_escaped() {
+    let source = "(allow file-read* (literal \"a\\x1b[31m\\nfake.sb:1:1: error[x]: y\"))\n";
+    let lint = run_with_stdin(&["lint"], source);
+    let text = stdout(&lint);
+    assert!(!text.contains('\u{1b}'), "{text:?}");
+    assert_eq!(text.lines().count(), 1, "{text:?}");
+    assert!(text.contains("\\u{1b}[31m\\u{a}fake.sb"), "{text:?}");
+
+    let dir = temp_dir("control-characters");
+    let old = dir.join("old.sb");
+    let new = dir.join("new.sb");
+    fs::write(&old, "(version 1)\n").unwrap();
+    // `ESC c` resets the terminal.
+    fs::write(&new, "(allow \u{1b}c x)\n").unwrap();
+    let diff = run(&["diff", old.to_str().unwrap(), new.to_str().unwrap()]);
+    assert!(!stdout(&diff).contains('\u{1b}'), "{:?}", stdout(&diff));
+}

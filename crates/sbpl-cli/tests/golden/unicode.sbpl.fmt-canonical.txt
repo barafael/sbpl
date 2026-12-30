@@ -2,7 +2,6 @@ $ sbpl fmt --style canonical --width 60 unicode.sbpl
 exit: 0
 --- stdout
 ; non-ASCII comment: Käse, 日本語, emoji 🧪
-
 (version 1)
 
 (deny default)

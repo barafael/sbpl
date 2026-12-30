@@ -139,6 +139,18 @@ fn comments_survive_canonical_formatting() {
 }
 
 #[test]
+fn canonical_comments_stay_with_their_form() {
+    let source = "; header\n\n(version 1) ; trailing\n; about deny\n(deny default)\n\n\
+                  ;; about allow\n\n;; also about allow\n(allow file-read* (literal \"/a\"))\n; end\n";
+    let expected = "; header\n\n(version 1) ; trailing\n\n; about deny\n(deny default)\n\n\
+                    ;; about allow\n\n;; also about allow\n(allow file-read* (literal \"/a\"))\n; end\n";
+    let formatted = format(&sbpl::parse(source), &options(Style::Canonical));
+    assert_eq!(formatted, expected);
+    let again = format(&sbpl::parse(&formatted), &options(Style::Canonical));
+    assert_eq!(again, formatted);
+}
+
+#[test]
 fn crlf_survives_preserve_formatting() {
     let source = fs::read_to_string(edge_dir().join("crlf.sbpl")).unwrap();
     let formatted = format(&sbpl::parse(&source), &options(Style::Preserve));

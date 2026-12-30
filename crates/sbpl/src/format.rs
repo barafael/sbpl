@@ -118,30 +118,36 @@ fn canonical(tree: &SyntaxTree, step: usize, width: usize) -> String {
     }
     let mut out = String::new();
     let mut cursor = 0usize;
+    let mut after_form = false;
 
+    // A blank line goes between two forms. A comment on the line where a form
+    // ends stays there; the comments on lines of their own before a form go
+    // after that blank line, and so stay with the form they precede.
     for node in &tree.root.children {
         let gap = Span::new(cursor, node.span.start);
-        let mut emitted_comment = false;
-        for comment in tree.comments_in(gap) {
-            if !out.is_empty() && !out.ends_with('\n') {
-                out.push('\n');
-            }
-            out.push_str(comment.span.text(source).trim_end());
-            out.push('\n');
-            emitted_comment = true;
-        }
-        if emitted_comment || !out.is_empty() {
+        let separate = !out.is_empty();
+        let last = push_comments(tree, &mut out, gap, after_form, Some(separate));
+        let blank = match last {
+            Some(end) => blank_line_between(source, end, node.span.start),
+            None => separate,
+        };
+        if blank && !out.is_empty() {
             out.push('\n');
         }
         out.push_str(&render(tree, node, 0, step, width));
         out.push('\n');
         cursor = node.span.end;
+        after_form = true;
     }
 
-    for comment in tree.comments_in(Span::new(cursor, source.len())) {
-        out.push_str(comment.span.text(source).trim_end());
-        out.push('\n');
-    }
+    // Comments after the last form keep their distance from it.
+    push_comments(
+        tree,
+        &mut out,
+        Span::new(cursor, source.len()),
+        after_form,
+        None,
+    );
 
     // Normalize the tail: exactly one newline, no trailing blank lines.
     while out.ends_with('\n') {
@@ -153,6 +159,57 @@ fn canonical(tree: &SyntaxTree, step: usize, width: usize) -> String {
         out.push('\n');
     }
     out
+}
+
+/// Write the comments in `gap`, which starts where a form ends if
+/// `after_form`. One on that form's last line stays on it. The others go on
+/// lines of their own: the first after a blank line if `separate_first` says
+/// so, the rest (and the first, without it) after one where the source has
+/// one. Returns where the last comment on a line of its own ends.
+fn push_comments(
+    tree: &SyntaxTree,
+    out: &mut String,
+    gap: Span,
+    after_form: bool,
+    separate_first: Option<bool>,
+) -> Option<usize> {
+    let source = tree.source();
+    let mut previous = gap.start;
+    let mut last_own = None;
+    for comment in tree.comments_in(gap) {
+        let text = comment.span.text(source).trim_end();
+        let same_line = after_form
+            && last_own.is_none()
+            && source
+                .get(gap.start..comment.span.start)
+                .is_some_and(|between| !between.contains('\n'));
+        if same_line {
+            if out.ends_with('\n') {
+                out.pop();
+            }
+            out.push(' ');
+        } else {
+            let blank = match (last_own, separate_first) {
+                (None, Some(separate)) => separate,
+                _ => blank_line_between(source, previous, comment.span.start),
+            };
+            if blank && !out.is_empty() {
+                out.push('\n');
+            }
+            last_own = Some(comment.span.end);
+        }
+        out.push_str(text);
+        out.push('\n');
+        previous = comment.span.end;
+    }
+    last_own
+}
+
+/// Whether the source has an empty line between `from` and `to`.
+fn blank_line_between(source: &str, from: usize, to: usize) -> bool {
+    source
+        .get(from..to)
+        .is_some_and(|between| between.matches('\n').count() >= 2)
 }
 
 fn ends_with_bare_char_prefix(tree: &SyntaxTree) -> bool {

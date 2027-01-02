@@ -1,3 +1,0 @@
-tagline = "Lossless parser, linter and playground for Apple Sandbox profiles"
-blurb = "Paste an Apple Sandbox Profile Language profile into the playground to see diagnostics, rules, the syntax tree, formatter output and rule-level diffs. The Rust library runs in the browser as WebAssembly."
-tags = ["tool", "language", "library"]
